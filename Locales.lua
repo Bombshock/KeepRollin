@@ -1,0 +1,58 @@
+-- Locales.lua
+local addonName, addon = ...
+
+local deDE = {
+    LOADED              = "Keep Rollin geladen.  |cff00FF00/rm|r zum Umschalten.",
+    SCORE_RESET_SESSION = "Keep Rollin Sitzungspunktestand zurückgesetzt.",
+    SCORE_RESET_ALL     = "Keep Rollin Alle Punkte zurückgesetzt.",
+    TITLE               = "Keep Rollin",
+    SESSION_SCORE       = "Sitzung: %s%s|r  |cffAAAAAA%dS/%dN|r",
+    OVERALL_SCORE       = "Gesamt: %s%s|r  |cffAAAAAA%dS/%dN|r",
+    WAITING             = "|cff888888Warte auf einen Würfelwurf...|r",
+    NO_SEQUENCE         = "Keine aktive Sequenz",
+    SEQ_STATUS          = "Max: |cffFFD700%s|r  ›  Würfeln: |cffFF6600%s|r",
+    SEQ_OPPONENT        = "Gegner: |cffFFD700%s|r",
+    ROLL_BTN            = "Würfeln 1-%d",
+    ROUND_OVER          = "Keep Rollin Runde vorbei! %s%s|r  (Punkte: |cffFFD700%s|r)",
+    ROUND_OVER_FIRST    = "Keep Rollin Runde direkt vorbei! %s%s|r  (Punkte: |cffFFD700%s|r)",
+    START_ROLL_BTN      = "Würfeln starten",
+    HISTORY_TITLE       = "Letzte Runden",
+    HISTORY_WIN         = "|cff00FF00+%s|r  vs %s",
+    HISTORY_LOSS        = "|cffFF3333-%s|r  vs %s",
+    HISTORY_UNKNOWN     = "Unbekannt",
+    HISTORY_EMPTY       = "|cff555555Noch keine Runden.|r",
+    RESET_USAGE         = "Verwendung: /rm reset session  oder  /rm reset all",
+    AUTO_ROLL           = "Automatisch",
+    ABORT_BTN           = "Abbrechen",
+    MENU_RESET          = "Sitzung zurücksetzen",
+    MENU_AUTOROLL       = "Automatisch würfeln",
+}
+
+local enUS = {
+    LOADED              = "Keep Rollin loaded.  |cff00FF00/rm|r to toggle.",
+    SCORE_RESET_SESSION = "Keep Rollin Session score reset.",
+    SCORE_RESET_ALL     = "Keep Rollin All scores reset.",
+    TITLE               = "Keep Rollin",
+    SESSION_SCORE       = "Session: %s%s|r  |cffAAAAAA%dW/%dL|r",
+    OVERALL_SCORE       = "Overall: %s%s|r  |cffAAAAAA%dW/%dL|r",
+    WAITING             = "|cff888888Waiting for a roll...|r",
+    NO_SEQUENCE         = "No active sequence",
+    SEQ_STATUS          = "Max: |cffFFD700%s|r  ›  Roll: |cffFF6600%s|r",
+    SEQ_OPPONENT        = "vs |cffFFD700%s|r",
+    ROLL_BTN            = "Roll 1-%d",
+    ROUND_OVER          = "Keep Rollin Round over! %s%s|r  (score: |cffFFD700%s|r)",
+    ROUND_OVER_FIRST    = "Keep Rollin Round over on first roll! %s%s|r  (score: |cffFFD700%s|r)",
+    START_ROLL_BTN      = "Start Roll",
+    HISTORY_TITLE       = "Recent Rounds",
+    HISTORY_WIN         = "|cff00FF00+%s|r  vs %s",
+    HISTORY_LOSS        = "|cffFF3333-%s|r  vs %s",
+    HISTORY_UNKNOWN     = "Unknown",
+    HISTORY_EMPTY       = "|cff555555No rounds yet.|r",
+    RESET_USAGE         = "Usage: /rm reset session  or  /rm reset all",
+    AUTO_ROLL           = "Automatic",
+    ABORT_BTN           = "Abort",
+    MENU_RESET          = "Reset Session",
+    MENU_AUTOROLL       = "Auto-roll",
+}
+
+addon.L = (GetLocale() == "deDE") and deDE or enUS

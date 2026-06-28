@@ -1,0 +1,9 @@
+## Interface: 120005, 120007
+## Title: Keep Rollin
+## Notes: Detects /rnd rolls above 100 and lets you match them with one click.
+## Author: Neon
+## Version: 1.0.0
+## SavedVariables: KeepRollinDB
+
+Locales.lua
+KeepRollin.lua
