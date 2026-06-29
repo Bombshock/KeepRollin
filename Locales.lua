@@ -63,4 +63,4 @@ local enUS = {
     COL_OPPONENT        = "Opponent",
 }
 
-addon.L = enUS
+addon.L = (GetLocale() == "deDE") and deDE or enUS
