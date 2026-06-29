@@ -94,6 +94,7 @@ local function SaveAllToDB()
     KeepRollinDB.overallLosses  = overallLosses
     KeepRollinDB.history        = history
     KeepRollinDB.autoRoll       = autoRoll
+    KeepRollinDB.lastRollAmount = ui.GetInputValue()
     KeepRollinDB.windowOpen     = ui:IsShown()
     local point, _, relPoint, x, y = ui:GetPoint(1)
     if point then
@@ -465,6 +466,9 @@ local function CreateUI()
         self:SetText(formatted)
         self:SetCursorPosition(cursorAdj)
         updatingText = false
+        if KeepRollinDB and #raw > 0 then
+            KeepRollinDB.lastRollAmount = tonumber(raw)
+        end
     end)
 
     local function GetInputValue()
@@ -773,6 +777,12 @@ frame:SetScript("OnEvent", function(self, event, ...)
         history       = KeepRollinDB.history       or {}
         autoRoll      = KeepRollinDB.autoRoll      or false
         ui.autoRollCheck:SetChecked(autoRoll)
+        if KeepRollinDB.lastRollAmount then
+            local raw = tostring(KeepRollinDB.lastRollAmount)
+            local formatted = raw:reverse():gsub("(%d%d%d)", "%1" .. THOUSANDS_SEP):reverse()
+            if formatted:sub(1, 1) == THOUSANDS_SEP then formatted = formatted:sub(2) end
+            ui.input:SetText(formatted)
+        end
         if KeepRollinDB.windowOpen then ui:Show() end
         if KeepRollinDB.winPos then
             local p = KeepRollinDB.winPos
