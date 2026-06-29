@@ -2,7 +2,7 @@
 ## Title: Keep Rollin
 ## Notes: Detects /rnd rolls above 100 and lets you match them with one click.
 ## Author: NeonLazor
-## Version: 1.0.0
+## Version: 1.1
 ## SavedVariables: KeepRollinDB
 
 Locales.lua

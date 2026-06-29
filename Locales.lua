@@ -26,6 +26,10 @@ local deDE = {
     ABORT_BTN           = "Abbrechen",
     MENU_RESET          = "Sitzung zurücksetzen",
     MENU_AUTOROLL       = "Automatisch würfeln",
+    BOX_SESSION         = "Sitzung",
+    BOX_OVERALL         = "Gesamt",
+    COL_AMOUNT          = "Betrag",
+    COL_OPPONENT        = "Gegner",
 }
 
 local enUS = {
@@ -53,6 +57,10 @@ local enUS = {
     ABORT_BTN           = "Abort",
     MENU_RESET          = "Reset Session",
     MENU_AUTOROLL       = "Auto-roll",
+    BOX_SESSION         = "Session",
+    BOX_OVERALL         = "Overall",
+    COL_AMOUNT          = "Amount",
+    COL_OPPONENT        = "Opponent",
 }
 
-addon.L = (GetLocale() == "deDE") and deDE or enUS
+addon.L = enUS

@@ -129,12 +129,79 @@ local function ApplyScore(won, isFinalFirst)
 end
 
 -- ─────────────────────────────────────────────
+-- UI helpers
+-- ─────────────────────────────────────────────
+
+local BTN_NORMAL_BG  = { 0.13, 0.11, 0.20, 0.92 }
+local BTN_NORMAL_BD  = { 0.28, 0.22, 0.42, 1 }
+local BTN_HOVER_BG   = { 0.22, 0.18, 0.34, 0.95 }
+local BTN_HOVER_BD   = { 0.55, 0.42, 0.85, 1 }
+
+local BTN_GREEN_BG   = { 0.08, 0.22, 0.10, 0.92 }
+local BTN_GREEN_BD   = { 0.15, 0.45, 0.20, 1 }
+local BTN_GREEN_HBG  = { 0.12, 0.32, 0.15, 0.95 }
+local BTN_GREEN_HBD  = { 0.28, 0.65, 0.32, 1 }
+
+local BTN_RED_BG     = { 0.22, 0.07, 0.07, 0.92 }
+local BTN_RED_BD     = { 0.48, 0.14, 0.14, 1 }
+local BTN_RED_HBG    = { 0.34, 0.10, 0.10, 0.95 }
+local BTN_RED_HBD    = { 0.72, 0.22, 0.22, 1 }
+
+local BTN_BLUE_BG    = { 0.08, 0.18, 0.30, 0.92 }
+local BTN_BLUE_BD    = { 0.18, 0.38, 0.62, 1 }
+local BTN_BLUE_HBG   = { 0.13, 0.25, 0.40, 0.95 }
+local BTN_BLUE_HBD   = { 0.30, 0.55, 0.88, 1 }
+
+local BTN_DIM_BG     = { 0.10, 0.10, 0.13, 0.75 }
+local BTN_DIM_BD     = { 0.20, 0.19, 0.26, 0.7 }
+
+local FLAT_BACKDROP = {
+    bgFile   = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Buttons\\WHITE8X8",
+    tile = true, tileSize = 8, edgeSize = 1,
+    insets = { left = 0, right = 0, top = 0, bottom = 0 },
+}
+
+local function ApplyFlatBackdrop(frame, bg, bd)
+    frame:SetBackdrop(FLAT_BACKDROP)
+    frame:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
+    frame:SetBackdropBorderColor(bd[1], bd[2], bd[3], bd[4])
+end
+
+local function HookButtonHover(btn, normalBg, normalBd, hoverBg, hoverBd)
+    btn:SetScript("OnEnter", function(self)
+        if self:IsEnabled() then
+            self:SetBackdropColor(hoverBg[1], hoverBg[2], hoverBg[3], hoverBg[4])
+            self:SetBackdropBorderColor(hoverBd[1], hoverBd[2], hoverBd[3], hoverBd[4])
+        end
+    end)
+    btn:SetScript("OnLeave", function(self)
+        self:SetBackdropColor(normalBg[1], normalBg[2], normalBg[3], normalBg[4])
+        self:SetBackdropBorderColor(normalBd[1], normalBd[2], normalBd[3], normalBd[4])
+    end)
+end
+
+local function MakeFlatButton(parent, w, h, text, textColor, bgColors, bdColors, hBgColors, hBdColors)
+    local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    btn:SetSize(w, h)
+    ApplyFlatBackdrop(btn, bgColors, bdColors)
+    HookButtonHover(btn, bgColors, bdColors, hBgColors, hBdColors)
+    local label = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetAllPoints()
+    label:SetText(text or "")
+    if textColor then label:SetTextColor(textColor[1], textColor[2], textColor[3]) end
+    btn.label = label
+    return btn
+end
+
+-- ─────────────────────────────────────────────
 -- UI
 -- ─────────────────────────────────────────────
 
 local function CreateUI()
+    -- ── Window ────────────────────────────────────────────────────────────
     local win = CreateFrame("Frame", "KeepRollinWindow", UIParent, "BackdropTemplate")
-    win:SetSize(270, 296)
+    win:SetSize(282, 325)
     win:SetPoint("CENTER", UIParent, "CENTER", 0, 200)
     win:SetMovable(true)
     win:EnableMouse(true)
@@ -142,118 +209,242 @@ local function CreateUI()
     win:SetScript("OnDragStart", win.StartMoving)
     win:SetScript("OnDragStop", win.StopMovingOrSizing)
     win:SetFrameStrata("HIGH")
-    win:SetBackdrop({
-        bgFile   = "Interface\\DialogFrame\\UI-DialogBox-Background",
-        edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border",
-        tile = true, tileSize = 32, edgeSize = 20,
-        insets = { left = 5, right = 5, top = 5, bottom = 5 },
-    })
-    win:SetBackdropColor(0.05, 0.05, 0.1, 0.95)
-    win:SetBackdropBorderColor(1, 1, 1, 1)
+    ApplyFlatBackdrop(win,
+        { 0.07, 0.07, 0.11, 0.97 },
+        { 0.22, 0.18, 0.32, 1 })
 
+    -- ── Header bar ────────────────────────────────────────────────────────
+    local headerBg = win:CreateTexture(nil, "BACKGROUND", nil, 1)
+    headerBg:SetPoint("TOPLEFT",  win, "TOPLEFT",  1, -1)
+    headerBg:SetPoint("TOPRIGHT", win, "TOPRIGHT", -1, -1)
+    headerBg:SetHeight(32)
+    headerBg:SetColorTexture(0.13, 0.10, 0.22, 1)
+
+    -- Purple accent stripe below header
+    local accentLine = win:CreateTexture(nil, "BORDER")
+    accentLine:SetPoint("TOPLEFT",  headerBg, "BOTTOMLEFT",  0, 0)
+    accentLine:SetPoint("TOPRIGHT", headerBg, "BOTTOMRIGHT", 0, 0)
+    accentLine:SetHeight(2)
+    accentLine:SetColorTexture(0.52, 0.32, 0.92, 1)
+
+    -- Dice icon
+    local headerIcon = win:CreateTexture(nil, "OVERLAY")
+    headerIcon:SetSize(18, 18)
+    headerIcon:SetPoint("LEFT", headerBg, "LEFT", 10, 0)
+    headerIcon:SetTexture("Interface\\Icons\\inv_misc_dice_02")
+
+    -- Title
     local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOP", win, "TOP", 0, -10)
+    title:SetPoint("CENTER", headerBg, "CENTER", 0, 0)
     title:SetText(L.TITLE)
+    title:SetTextColor(1, 0.86, 0.42)
 
-    -- Session score line
-    local scoreLabel = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    scoreLabel:SetPoint("TOP", title, "BOTTOM", 0, -4)
-    scoreLabel:SetWidth(250)
-    win.scoreLabel = scoreLabel
+    -- Close button
+    local close = CreateFrame("Button", nil, win)
+    close:SetSize(24, 24)
+    close:SetPoint("RIGHT", headerBg, "RIGHT", -6, 0)
+    local closeBg = close:CreateTexture(nil, "BACKGROUND")
+    closeBg:SetAllPoints()
+    closeBg:SetColorTexture(0.5, 0.1, 0.1, 0)
+    local closeLabel = close:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    closeLabel:SetAllPoints()
+    closeLabel:SetText("x")
+    closeLabel:SetTextColor(0.55, 0.45, 0.70)
+    close:SetScript("OnEnter", function()
+        closeBg:SetColorTexture(0.5, 0.1, 0.1, 0.7)
+        closeLabel:SetTextColor(1, 0.35, 0.35)
+    end)
+    close:SetScript("OnLeave", function()
+        closeBg:SetColorTexture(0.5, 0.1, 0.1, 0)
+        closeLabel:SetTextColor(0.55, 0.45, 0.70)
+    end)
+    close:SetScript("OnClick", function() win:Hide() end)
 
-    -- Overall score line
-    local overallLabel = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    overallLabel:SetPoint("TOP", scoreLabel, "BOTTOM", 0, -2)
-    overallLabel:SetWidth(250)
-    win.overallLabel = overallLabel
-
-    -- Status line (sequence max / roll now)
-    local status = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    status:SetPoint("TOP", overallLabel, "BOTTOM", 0, -6)
-    status:SetWidth(250)
-    win.status = status
-
-    -- Opponent line
-    local opponentLabel = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    opponentLabel:SetPoint("TOP", status, "BOTTOM", 0, -2)
-    opponentLabel:SetWidth(250)
-    win.opponentLabel = opponentLabel
-
-    -- ── History section ──────────────────────────────────────────────────
-
-    local divider = win:CreateTexture(nil, "ARTWORK")
-    divider:SetSize(240, 1)
-    divider:SetPoint("TOP", opponentLabel, "BOTTOM", 0, -8)
-    divider:SetColorTexture(0.4, 0.35, 0.1, 0.8)
-    win.divider = divider
-
-    local histTitle = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    histTitle:SetPoint("TOP", divider, "BOTTOM", 0, -4)
-    histTitle:SetText("|cffFFD700" .. L.HISTORY_TITLE .. "|r")
-    win.histTitle = histTitle
-
-    win.histRows = {}
-    local anchor = histTitle
-    for i = 1, HISTORY_DISPLAY do
-        local row = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        row:SetPoint("TOP", anchor, "BOTTOM", 0, i == 1 and -4 or -2)
-        row:SetWidth(250)
-        win.histRows[i] = row
-        anchor = row
+    -- ── Stat boxes (session left, overall right) ──────────────────────────
+    local function MakeStatBox(anchor, side)
+        local box = CreateFrame("Frame", nil, win, "BackdropTemplate")
+        box:SetSize(126, 54)
+        box:SetPoint("TOP" .. side, win, "TOP" .. side,
+            side == "LEFT" and 8 or -8,
+            -42)
+        ApplyFlatBackdrop(box,
+            { 0.10, 0.10, 0.16, 0.85 },
+            { 0.26, 0.22, 0.38, 0.9 })
+        return box
     end
 
-    -- ── Abort button (active sequence only) ─────────────────────────────
+    local sessBox = MakeStatBox(win, "LEFT")
+    local sessBoxTitle = sessBox:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    sessBoxTitle:SetPoint("TOPLEFT", sessBox, "TOPLEFT", 7, -6)
+    sessBoxTitle:SetText("|cff9988CC" .. L.BOX_SESSION .. "|r")
 
-    local abortBtn = CreateFrame("Button", nil, win, "GameMenuButtonTemplate")
-    abortBtn:SetSize(80, 22)
-    abortBtn:SetPoint("BOTTOMLEFT", win, "BOTTOM", -120, 46)
-    abortBtn:SetText(L.ABORT_BTN)
+    local scoreLabel = sessBox:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    scoreLabel:SetPoint("TOPLEFT", sessBoxTitle, "BOTTOMLEFT", 0, -2)
+    scoreLabel:SetWidth(116)
+    win.scoreLabel = scoreLabel
+
+    local sessWL = sessBox:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    sessWL:SetPoint("TOPLEFT", scoreLabel, "BOTTOMLEFT", 0, -2)
+    sessWL:SetWidth(116)
+    win.sessWL = sessWL
+
+    local overallBox = MakeStatBox(win, "RIGHT")
+    local overallBoxTitle = overallBox:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    overallBoxTitle:SetPoint("TOPLEFT", overallBox, "TOPLEFT", 7, -6)
+    overallBoxTitle:SetText("|cff9988CC" .. L.BOX_OVERALL .. "|r")
+
+    local overallLabel = overallBox:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    overallLabel:SetPoint("TOPLEFT", overallBoxTitle, "BOTTOMLEFT", 0, -2)
+    overallLabel:SetWidth(116)
+    win.overallLabel = overallLabel
+
+    local overallWL = overallBox:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    overallWL:SetPoint("TOPLEFT", overallLabel, "BOTTOMLEFT", 0, -2)
+    overallWL:SetWidth(116)
+    win.overallWL = overallWL
+
+    -- ── Separator ─────────────────────────────────────────────────────────
+    local sep1 = win:CreateTexture(nil, "ARTWORK")
+    sep1:SetHeight(1)
+    sep1:SetPoint("TOPLEFT",  win, "TOPLEFT",  1, -104)
+    sep1:SetPoint("TOPRIGHT", win, "TOPRIGHT", -1, -104)
+    sep1:SetColorTexture(0.30, 0.25, 0.44, 0.7)
+
+    -- ── Sequence status ───────────────────────────────────────────────────
+    local status = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    status:SetPoint("TOPLEFT", win, "TOPLEFT", 12, -114)
+    status:SetWidth(258)
+    win.status = status
+
+    local opponentLabel = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    opponentLabel:SetPoint("TOPLEFT", status, "BOTTOMLEFT", 0, -4)
+    opponentLabel:SetWidth(258)
+    win.opponentLabel = opponentLabel
+
+    -- ── Separator ─────────────────────────────────────────────────────────
+    local sep2 = win:CreateTexture(nil, "ARTWORK")
+    sep2:SetHeight(1)
+    sep2:SetPoint("TOPLEFT",  win, "TOPLEFT",  1, -152)
+    sep2:SetPoint("TOPRIGHT", win, "TOPRIGHT", -1, -152)
+    sep2:SetColorTexture(0.30, 0.25, 0.44, 0.7)
+
+    -- ── History table ─────────────────────────────────────────────────────
+    -- Column layout (x offsets from window left edge, content width = 262px)
+    local HC_LEFT   = 10   -- result col x
+    local HC_AMOUNT = 34   -- amount col x
+    local HC_OPP    = 140  -- opponent col x
+    local HIST_Y    = -160 -- top of the table
+    local ROW_H     = 14
+
+    -- Column header bar
+    local histHeaderBg = win:CreateTexture(nil, "BACKGROUND", nil, 1)
+    histHeaderBg:SetHeight(16)
+    histHeaderBg:SetPoint("TOPLEFT",  win, "TOPLEFT",  1,  HIST_Y)
+    histHeaderBg:SetPoint("TOPRIGHT", win, "TOPRIGHT", -1, HIST_Y)
+    histHeaderBg:SetColorTexture(0.15, 0.12, 0.24, 1)
+
+    local function ColHeader(x, text)
+        local fs = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        fs:SetPoint("TOPLEFT", win, "TOPLEFT", x, HIST_Y - 1)
+        fs:SetTextColor(0.60, 0.52, 0.80)
+        fs:SetText(text)
+        return fs
+    end
+    ColHeader(HC_AMOUNT, L.COL_AMOUNT)
+    ColHeader(HC_OPP,    L.COL_OPPONENT)
+
+    -- Zebra row colors
+    local ZEBRA = {
+        { 0.09, 0.08, 0.14, 0.65 },
+        { 0.13, 0.11, 0.20, 0.50 },
+    }
+
+    win.histRows = {}
+    for i = 1, HISTORY_DISPLAY do
+        local y = HIST_Y - 16 - (i - 1) * ROW_H
+
+        local rowBg = win:CreateTexture(nil, "BACKGROUND", nil, 1)
+        rowBg:SetHeight(ROW_H)
+        rowBg:SetPoint("TOPLEFT",  win, "TOPLEFT",  1,  y)
+        rowBg:SetPoint("TOPRIGHT", win, "TOPRIGHT", -1, y)
+        local zc = ZEBRA[(i % 2) + 1]
+        rowBg:SetColorTexture(zc[1], zc[2], zc[3], zc[4])
+
+        local function RowCell(x, w)
+            local fs = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            fs:SetPoint("TOPLEFT", win, "TOPLEFT", x, y - 1)
+            fs:SetWidth(w)
+            fs:SetJustifyH("LEFT")
+            return fs
+        end
+
+        win.histRows[i] = {
+            bg       = rowBg,
+            result   = RowCell(HC_LEFT + 2, HC_AMOUNT - HC_LEFT - 4),
+            amount   = RowCell(HC_AMOUNT,   HC_OPP - HC_AMOUNT - 4),
+            opponent = RowCell(HC_OPP,      262 - HC_OPP),
+        }
+    end
+
+    -- Empty-state label (spans full row width, shown when no history)
+    local histEmpty = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    histEmpty:SetPoint("TOPLEFT", win, "TOPLEFT", HC_AMOUNT, HIST_Y - 17)
+    histEmpty:SetWidth(200)
+    histEmpty:SetText(L.HISTORY_EMPTY)
+    histEmpty:Hide()
+    win.histEmpty = histEmpty
+
+    -- ── Separator ─────────────────────────────────────────────────────────
+    local sep3 = win:CreateTexture(nil, "ARTWORK")
+    sep3:SetHeight(1)
+    sep3:SetPoint("TOPLEFT",  win, "TOPLEFT",  1, -252)
+    sep3:SetPoint("TOPRIGHT", win, "TOPRIGHT", -1, -252)
+    sep3:SetColorTexture(0.30, 0.25, 0.44, 0.7)
+
+    -- ── Bottom row 1: roll controls ───────────────────────────────────────
+
+    -- Abort button (sequence active)
+    local abortBtn = MakeFlatButton(win, 80, 24, L.ABORT_BTN,
+        { 1, 0.55, 0.55 },
+        BTN_RED_BG, BTN_RED_BD, BTN_RED_HBG, BTN_RED_HBD)
+    abortBtn:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 10, 42)
     abortBtn:SetScript("OnClick", function()
         ResetSequence()
         UpdateUI()
     end)
     win.abortBtn = abortBtn
 
-    -- ── Auto-roll checkbox ───────────────────────────────────────────────
-
-    local autoRollCheck = CreateFrame("CheckButton", nil, win, "UICheckButtonTemplate")
-    autoRollCheck:SetSize(24, 24)
-    autoRollCheck:SetPoint("BOTTOMLEFT", win, "BOTTOM", 10, 46)
-    autoRollCheck.text:SetText(L.AUTO_ROLL)
-    autoRollCheck.text:SetFontObject("GameFontNormalSmall")
-    autoRollCheck.text:SetWidth(90)
-    autoRollCheck.text:SetWordWrap(false)
-    autoRollCheck.text:SetNonSpaceWrap(false)
-    autoRollCheck:SetScript("OnClick", function(self)
-        autoRoll = self:GetChecked()
-        if KeepRollinDB then KeepRollinDB.autoRoll = autoRoll end
-    end)
-    win.autoRollCheck = autoRollCheck
-
-    -- ── Roll button (active sequence) ────────────────────────────────────
-
-    local btn = CreateFrame("Button", nil, win, "GameMenuButtonTemplate")
-    btn:SetSize(200, 28)
-    btn:SetPoint("BOTTOM", win, "BOTTOM", 0, 14)
+    -- Roll button (sequence active)
+    local btn = MakeFlatButton(win, 158, 24, "",
+        { 0.55, 1, 0.60 },
+        BTN_GREEN_BG, BTN_GREEN_BD, BTN_GREEN_HBG, BTN_GREEN_HBD)
+    btn:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -10, 42)
     btn:SetEnabled(false)
     btn:Hide()
     btn:SetScript("OnClick", function()
-        if seq then
-            RandomRoll(1, seq.currentMax)
-        end
+        if seq then RandomRoll(1, seq.currentMax) end
     end)
     win.btn = btn
 
-    -- ── Max value input (no active sequence) ─────────────────────────────
-
-    local input = CreateFrame("EditBox", nil, win, "InputBoxTemplate")
-    input:SetSize(130, 20)
-    input:SetPoint("BOTTOMLEFT", win, "BOTTOM", -120, 18)
+    -- Max value input (no sequence)
+    local input = CreateFrame("EditBox", nil, win, "BackdropTemplate")
+    input:SetSize(148, 24)
+    input:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 10, 42)
     input:SetAutoFocus(false)
     input:SetMaxLetters(11)
+    input:SetFontObject("GameFontNormal")
+    input:SetTextInsets(8, 24, 0, 0)
     input:SetText("50" .. THOUSANDS_SEP .. "000")
-    input:SetTextInsets(4, 20, 0, 0)
-    input:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    ApplyFlatBackdrop(input,
+        { 0.05, 0.05, 0.09, 0.97 },
+        { 0.28, 0.23, 0.40, 1 })
+    input:SetScript("OnEscapePressed",     function(self) self:ClearFocus() end)
+    input:SetScript("OnEditFocusGained",   function(self)
+        self:SetBackdropBorderColor(0.55, 0.42, 0.88, 1)
+    end)
+    input:SetScript("OnEditFocusLost",     function(self)
+        self:SetBackdropBorderColor(0.28, 0.23, 0.40, 1)
+    end)
 
     local inputIcon = input:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     inputIcon:SetPoint("RIGHT", input, "RIGHT", -4, 0)
@@ -282,23 +473,77 @@ local function CreateUI()
     win.input = input
     win.GetInputValue = GetInputValue
 
-    -- Start roll button (no active sequence)
-    local startBtn = CreateFrame("Button", nil, win, "GameMenuButtonTemplate")
-    startBtn:SetSize(100, 28)
-    startBtn:SetPoint("BOTTOMRIGHT", win, "BOTTOM", 120, 14)
-    startBtn:SetText(L.START_ROLL_BTN)
+    -- Start roll button (no sequence)
+    local startBtn = MakeFlatButton(win, 100, 24, L.START_ROLL_BTN,
+        { 0.55, 0.85, 1 },
+        BTN_BLUE_BG, BTN_BLUE_BD, BTN_BLUE_HBG, BTN_BLUE_HBD)
+    startBtn:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -10, 42)
     startBtn:SetScript("OnClick", function()
         local max = GetInputValue()
-        if max >= 1 then
-            RandomRoll(1, max)
-        end
+        if max >= 1 then RandomRoll(1, max) end
     end)
     win.startBtn = startBtn
 
-    -- Close button
-    local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -2, -2)
-    close:SetScript("OnClick", function() win:Hide() end)
+    -- ── Separator ─────────────────────────────────────────────────────────
+    local sep4 = win:CreateTexture(nil, "ARTWORK")
+    sep4:SetHeight(1)
+    sep4:SetPoint("BOTTOMLEFT",  win, "BOTTOMLEFT",  1, 32)
+    sep4:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -1, 32)
+    sep4:SetColorTexture(0.30, 0.25, 0.44, 0.7)
+
+    -- ── Bottom row 2: auto-roll checkbox ─────────────────────────────────
+    local autoRollCheck = CreateFrame("Button", nil, win, "BackdropTemplate")
+    autoRollCheck:SetSize(14, 14)
+    autoRollCheck:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 10, 9)
+    ApplyFlatBackdrop(autoRollCheck,
+        { 0.08, 0.08, 0.13, 0.95 },
+        { 0.28, 0.23, 0.42, 1 })
+
+    local chkMark = autoRollCheck:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    chkMark:SetAllPoints()
+    chkMark:SetJustifyH("CENTER")
+    chkMark:SetJustifyV("MIDDLE")
+
+    local chkChecked = false
+    function autoRollCheck:GetChecked() return chkChecked end
+    function autoRollCheck:SetChecked(v)
+        chkChecked = v
+        if v then
+            chkMark:SetText("|cff33FF66v|r")
+            autoRollCheck:SetBackdropBorderColor(0.28, 0.65, 0.35, 1)
+        else
+            chkMark:SetText("")
+            autoRollCheck:SetBackdropBorderColor(0.28, 0.23, 0.42, 1)
+        end
+    end
+    autoRollCheck:SetScript("OnClick", function(self)
+        self:SetChecked(not chkChecked)
+        autoRoll = chkChecked
+        if KeepRollinDB then KeepRollinDB.autoRoll = autoRoll end
+    end)
+    autoRollCheck:SetScript("OnEnter", function(self)
+        self:SetBackdropColor(0.14, 0.14, 0.22, 0.95)
+    end)
+    autoRollCheck:SetScript("OnLeave", function(self)
+        self:SetBackdropColor(0.08, 0.08, 0.13, 0.95)
+    end)
+
+    local chkLabel = CreateFrame("Button", nil, win)
+    local chkLabelText = chkLabel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    chkLabelText:SetPoint("LEFT", chkLabel, "LEFT", 0, 0)
+    chkLabelText:SetTextColor(0.72, 0.68, 0.88)
+    chkLabelText:SetText(L.AUTO_ROLL)
+    chkLabel:SetSize(chkLabelText:GetStringWidth(), 14)
+    chkLabel:SetPoint("LEFT", autoRollCheck, "RIGHT", 5, 0)
+    chkLabel:SetScript("OnClick", function()
+        autoRollCheck:SetChecked(not chkChecked)
+        autoRoll = chkChecked
+        if KeepRollinDB then KeepRollinDB.autoRoll = autoRoll end
+    end)
+    chkLabel:SetScript("OnEnter", function() chkLabelText:SetTextColor(1, 0.95, 1) end)
+    chkLabel:SetScript("OnLeave", function() chkLabelText:SetTextColor(0.72, 0.68, 0.88) end)
+
+    win.autoRollCheck = autoRollCheck
 
     win:SetScript("OnShow", function() if UpdateUI then UpdateUI() end end)
     win:Hide()
@@ -312,14 +557,15 @@ ui = CreateUI()
 -- ─────────────────────────────────────────────
 
 UpdateUI = function()
-    -- Score lines
-    local sc = sessionScore >= 0 and "|cff00FF00" or "|cffFF3333"
-    ui.scoreLabel:SetText(string.format(L.SESSION_SCORE,
-        sc, FormatScore(sessionScore), sessionWins, sessionLosses))
+    -- Session stat box
+    local sc = sessionScore >= 0 and "|cff33FF66" or "|cffFF4444"
+    ui.scoreLabel:SetText(sc .. FormatScore(sessionScore) .. "|r")
+    ui.sessWL:SetText(string.format("|cff33CC66%dW|r  |cffCC3333%dL|r", sessionWins, sessionLosses))
 
-    local oc = overallScore >= 0 and "|cff00FF00" or "|cffFF3333"
-    ui.overallLabel:SetText(string.format(L.OVERALL_SCORE,
-        oc, FormatScore(overallScore), overallWins, overallLosses))
+    -- Overall stat box
+    local oc = overallScore >= 0 and "|cff33FF66" or "|cffFF4444"
+    ui.overallLabel:SetText(oc .. FormatScore(overallScore) .. "|r")
+    ui.overallWL:SetText(string.format("|cff33CC66%dW|r  |cffCC3333%dL|r", overallWins, overallLosses))
 
     -- Sequence status
     if seq then
@@ -329,8 +575,17 @@ UpdateUI = function()
         else
             ui.opponentLabel:SetText("")
         end
-        ui.btn:SetText(string.format(L.ROLL_BTN, seq.currentMax))
-        ui.btn:SetEnabled(not seq.lastRolledByMe and not autoRoll)
+
+        local rollEnabled = not seq.lastRolledByMe and not autoRoll
+        ui.btn.label:SetText(string.format(L.ROLL_BTN, seq.currentMax))
+        ui.btn:SetEnabled(rollEnabled)
+        if rollEnabled then
+            ApplyFlatBackdrop(ui.btn, BTN_GREEN_BG, BTN_GREEN_BD)
+            ui.btn.label:SetTextColor(0.55, 1, 0.60)
+        else
+            ApplyFlatBackdrop(ui.btn, BTN_DIM_BG, BTN_DIM_BD)
+            ui.btn.label:SetTextColor(0.38, 0.38, 0.42)
+        end
         ui.btn:Show()
         ui.abortBtn:Show()
         ui.input:Hide()
@@ -344,23 +599,31 @@ UpdateUI = function()
         ui.input:Show()
         ui.startBtn:Show()
     end
-    ui.autoRollCheck:Show()
-
-    -- History rows
+    -- History table rows
     if #history == 0 then
-        ui.histRows[1]:SetText(L.HISTORY_EMPTY)
-        for i = 2, HISTORY_DISPLAY do
-            ui.histRows[i]:SetText("")
+        ui.histEmpty:Show()
+        for i = 1, HISTORY_DISPLAY do
+            ui.histRows[i].result:SetText("")
+            ui.histRows[i].amount:SetText("")
+            ui.histRows[i].opponent:SetText("")
         end
     else
+        ui.histEmpty:Hide()
         for i = 1, HISTORY_DISPLAY do
+            local row   = ui.histRows[i]
             local entry = history[i]
             if entry then
-                local template = entry.won and L.HISTORY_WIN or L.HISTORY_LOSS
-                ui.histRows[i]:SetText(string.format(template,
-                    FormatScore(entry.amount), entry.opponent))
+                row.result:SetText(entry.won
+                    and "|cff33FF66W|r"
+                    or  "|cffFF4444L|r")
+                row.amount:SetText(entry.won
+                    and ("|cff33FF66+" .. FormatScore(entry.amount) .. "|r")
+                    or  ("|cffFF4444-" .. FormatScore(entry.amount) .. "|r"))
+                row.opponent:SetText("|cff9988BB" .. entry.opponent .. "|r")
             else
-                ui.histRows[i]:SetText("")
+                row.result:SetText("")
+                row.amount:SetText("")
+                row.opponent:SetText("")
             end
         end
     end
@@ -498,7 +761,6 @@ frame:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
         if ... == addonName then
             KeepRollinDB = KeepRollinDB or {}
-            -- PLAYER_ENTERING_WORLD handles all state loading and UI refresh
             print(L.LOADED)
         end
 
