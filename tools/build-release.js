@@ -2,18 +2,18 @@
 /*
  * build-release.js
  * ----------------
- * Bundles the PIority addon into a distributable zip containing only the files
+ * Bundles the KeepRollin addon into a distributable zip containing only the files
  * WoW needs to run it: every root *.lua, the *.toc, and README.md.
  *
- * Files are nested under a top-level "PIority/" folder inside the archive so the
+ * Files are nested under a top-level "KeepRollin/" folder inside the archive so the
  * zip extracts straight into Interface/AddOns the way WoW expects, and the zip
- * is named "PIority-<version>.zip" using the ## Version from the .toc.
+ * is named "KeepRollin-<version>.zip" using the ## Version from the .toc.
  *
  * The zip is written with a tiny self-contained writer (Node's zlib + a CRC32
  * table), so this script has no npm dependencies.
  *
  * Usage:
- *   node tools/build-release.js            # writes PIority-<version>.zip into builds/
+ *   node tools/build-release.js            # writes KeepRollin-<version>.zip into builds/
  *   node tools/build-release.js -o dist    # writes it into ./dist instead
  */
 
