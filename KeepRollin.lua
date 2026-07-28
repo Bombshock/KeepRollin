@@ -15,8 +15,15 @@ local playerName = nil   -- set on PLAYER_LOGIN
 --   seq.max            = the max from the very first roll of this sequence
 --   seq.currentMax     = the max to match right now (changes each round)
 --   seq.initiated      = true if YOU started the sequence (rolled first)
---   seq.opponent       = name of the other player (nil until first non-me roll seen)
+--   seq.opener         = name of the player who rolled first
+--   seq.opponent       = name of the other player (nil until known)
+--   seq.mine           = true once YOU have rolled in this sequence; only
+--                        sequences with mine=true may ever be scored
 local seq = nil
+
+-- A game between two other players. Tracked only so its rolls aren't
+-- mistaken for new sequences; never scored.
+local foreignSeq = nil
 
 local sessionScore  = 0
 local overallScore  = 0
@@ -680,42 +687,30 @@ local function HandleRoll(player, result, maxVal)
 
     local isMe = (player == playerName)
 
-    -- Track opponent: first non-me player we see in any context
-    local function SetOpponentIfUnknown(name)
-        if not isMe and seq and not seq.opponent then
-            seq.opponent = name
+    -- ── Rolls belonging to a game between two other players ───────────────
+    if foreignSeq and not isMe and maxVal == foreignSeq.currentMax then
+        if result == 1 then
+            foreignSeq = nil
+        else
+            foreignSeq.currentMax = result
         end
+        return
     end
 
     -- ── No active sequence: this roll starts one ──────────────────────────
     if not seq and maxVal == 100 then return end
 
     if not seq then
-        if result == 1 then
-            -- Opener rolled a 1 on their own opening roll — ignore and reset
-            if isMe then return end
-            -- Opponent opened with a 1 — they lose
-            local delta = maxVal
-            sessionScore = sessionScore + delta
-            overallScore = overallScore + delta
-            sessionWins  = sessionWins  + 1
-            overallWins  = overallWins  + 1
-            SaveAllToDB()
-
-            AddHistory(true, maxVal, player)
-
-            print(string.format(
-                L.ROUND_OVER_FIRST,
-                "|cff00FF00+", FormatScore(delta), FormatScore(sessionScore)
-            ))
-            UpdateUI()
-            return
-        end
+        -- Opener busted on their own opening roll before anyone joined;
+        -- we can't know who they meant to play against, so never score it.
+        if result == 1 then return end
         seq = {
             max            = maxVal,
             currentMax     = result,
             initiated      = isMe,
+            mine           = isMe,
             lastRolledByMe = isMe,
+            opener         = player,
             opponent       = (not isMe) and player or nil,
         }
         UpdateUI()
@@ -731,10 +726,33 @@ local function HandleRoll(player, result, maxVal)
         return
     end
 
-    SetOpponentIfUnknown(player)
+    if isMe then
+        seq.mine = true
+    elseif not seq.mine and player ~= seq.opener then
+        -- Someone else answered the opening roll before we did:
+        -- this game is between two other players, not ours.
+        print(string.format(L.FOREIGN_GAME, seq.opener, player))
+        foreignSeq = (result > 1) and { currentMax = result } or nil
+        ResetSequence()
+        UpdateUI()
+        return
+    elseif seq.mine then
+        if not seq.opponent then
+            seq.opponent = player
+        elseif player ~= seq.opponent then
+            -- A third player rolled into our game — ignore it
+            return
+        end
+    end
 
     if result == 1 then
-        ApplyScore(not isMe, false)
+        if seq.mine then
+            ApplyScore(not isMe, false)
+        else
+            -- Opener rolled their own chain down to 1 with nobody in the game
+            ResetSequence()
+            UpdateUI()
+        end
         return
     end
 
@@ -954,14 +972,17 @@ SlashCmdList["KEEPROLLIN"] = function(msg)
         print("Keep Rollin debug: " .. (KeepRollinDB.debug and "|cff00FF00on|r" or "|cffFF3333off|r"))
 
     elseif cmd:sub(1, 5) == "test " then
-        -- /rm test <result> <max> [me]
-        -- Simulates a roll. Omit "me" to simulate an opponent roll; add "me" for your own.
+        -- /rm test <result> <max> [me|name]
+        -- Simulates a roll. "me" = your own roll, any other word = that
+        -- player's roll (lets you simulate two strangers), default "TestOpponent".
         local resultStr, maxStr, who = cmd:match("^test (%d+) (%d+)%s*(.*)")
         local result, maxVal = tonumber(resultStr), tonumber(maxStr)
         if not result or not maxVal then
-            print("|cffFF3333[RM]|r Usage: /rm test <result> <max> [me]")
+            print("|cffFF3333[RM]|r Usage: /rm test <result> <max> [me|name]")
         else
-            local simulatedName = (who == "me") and playerName or "TestOpponent"
+            local simulatedName = (who == "me") and playerName
+                or (who ~= "" and who)
+                or "TestOpponent"
             print(string.format("|cffFFFF00[RM test]|r Injecting roll: %s rolled %d (%d-%d)",
                 simulatedName, result, 1, maxVal))
             HandleRoll(simulatedName, result, maxVal)
