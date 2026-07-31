@@ -100,7 +100,7 @@ A World of Warcraft Retail addon that watches system chat for `/roll` (`/rnd`) g
 - `Locales.lua`: `enUS` and `deDE` must stay key-parallel. Every new user-facing string gets a key in **both** tables — never hardcode display text in `KeepRollin.lua`.
 - Persistence goes through `KeepRollinDB` (declared in the `.toc`). Route new persisted fields through `SaveAllToDB` and the `PLAYER_LOGIN` load block; write history via `AddHistory`. Only sequences with `seq.mine == true` may ever be scored.
 - UI is a flat purple/violet theme. Build new controls with the existing helpers — `MakeFlatButton`, `ApplyFlatBackdrop`, `HookButtonHover` — and the `BTN_*` color tables, rather than styling from scratch.
-- Releases: bump `## Version` in `KeepRollin.toc` and add a matching `CHANGELOG.md` entry together; the build script reads the version from the `.toc`.
+- Releases: bump `## Version` in `KeepRollin.toc` and add a matching `CHANGELOG.md` entry together; the build script reads both `## Version` and `## Interface` from the `.toc` and names the zip `KeepRollin-<version>-<interface>.zip`, so retargeting a new client changes the release filename too.
 
 ## Verification
 
