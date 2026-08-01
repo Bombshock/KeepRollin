@@ -1,4 +1,4 @@
-## Interface: 120005, 120007
+## Interface: 120007, 120100
 ## Title: Keep Rollin
 ## Notes: Detects /rnd rolls above 100 and lets you match them with one click.
 ## Author: NeonLazor
