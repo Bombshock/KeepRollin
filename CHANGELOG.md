@@ -2,6 +2,16 @@
 
 All notable changes to Keep Rollin are documented here.
 
+## [1.3] - 2026-08-01
+
+**Preparation for patch 12.1 — no new features.** This release exists so Keep Rollin is ready when 12.1 lands; on the live client nothing about how the addon works has changed.
+
+### Changed
+- **Runs on both the live client and the 12.1 PTR** — the TOC now declares both (`120007, 120100`), so this single build loads without an "out of date" flag on either, and will keep working the day 12.1 goes live with no update needed.
+
+### Fixed
+- **Minimap button sits properly on the minimap again** — its ring was anchored by the centre, which pushed the visible border down and to the right of the icon and off the minimap edge; it is now anchored the standard way. The button's distance from the minimap centre is also measured from the minimap's real size instead of a fixed 80 pixels, so it stays flush if the minimap is ever resized.
+
 ## [1.2] - 2026-07-28
 
 ### Fixed
