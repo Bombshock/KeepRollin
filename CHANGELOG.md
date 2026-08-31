@@ -9,6 +9,9 @@ All notable changes to Keep Rollin are documented here.
 - **Arming auto-roll when it's already your turn rolls immediately** — no more waiting for the opponent's next roll to kick in.
 - **Minimap menu matches** — the right-click "Auto-roll" entry toggles the same one-game arm, is relabeled "Auto-roll this game", and is likewise disabled while no game is running.
 
+### Fixed
+- **Small rolls no longer pop the window or start a game** — the detection threshold is now 1000 everywhere: rolls with a max of 1000 or less never auto-show the window and never start a new game. Previously only `/roll 100` exactly was excluded, so loot rolls and other small `/roll`s (say, a `/roll 50`) could start a phantom game and force the window open. The Start button likewise refuses stakes of 1000 or less, since such a game couldn't be tracked.
+
 ### Removed
 - **Persisted auto-roll setting** — the old always-on `autoRoll` flag is no longer read or written; a leftover value from earlier versions is cleaned out of SavedVariables on first login.
 

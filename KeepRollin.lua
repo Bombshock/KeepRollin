@@ -41,6 +41,10 @@ local HISTORY_DISPLAY = 5
 -- ends (win, loss, abort, reset) and never written to KeepRollinDB.
 local autoRoll = false
 
+-- Rolls with a max at or below this never auto-show the window and never
+-- start a new game; keeps loot rolls and other small /rolls out of scoring.
+local MIN_GAME_MAX = 1000
+
 -- ─────────────────────────────────────────────
 -- Formatting helpers
 -- ─────────────────────────────────────────────
@@ -492,8 +496,10 @@ local function CreateUI()
         BTN_BLUE_BG, BTN_BLUE_BD, BTN_BLUE_HBG, BTN_BLUE_HBD)
     startBtn:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -10, 42)
     startBtn:SetScript("OnClick", function()
+        -- Below the tracking threshold HandleRoll would ignore the roll,
+        -- so refuse to start a game the addon can't follow.
         local max = GetInputValue()
-        if max >= 1 then RandomRoll(1, max) end
+        if max > MIN_GAME_MAX then RandomRoll(1, max) end
     end)
     win.startBtn = startBtn
 
@@ -675,7 +681,7 @@ local function IsGroupMember(name)
 end
 
 local function HandleRoll(player, result, maxVal)
-    if maxVal > 1000 and not ui:IsShown() and IsGroupMember(player) then
+    if maxVal > MIN_GAME_MAX and not ui:IsShown() and IsGroupMember(player) then
         ui:Show()
     end
 
@@ -692,7 +698,7 @@ local function HandleRoll(player, result, maxVal)
     end
 
     -- ── No active sequence: this roll starts one ──────────────────────────
-    if not seq and maxVal == 100 then return end
+    if not seq and maxVal <= MIN_GAME_MAX then return end
 
     if not seq then
         -- Opener busted on their own opening roll before anyone joined;
