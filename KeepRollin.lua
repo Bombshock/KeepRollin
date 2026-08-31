@@ -519,12 +519,14 @@ local function CreateUI()
     end)
     -- State-aware hover: green while armed, purple while idle
     autoBtn:SetScript("OnEnter", function(self)
+        if not self:IsEnabled() then return end
         local bg = autoRoll and BTN_GREEN_HBG or BTN_HOVER_BG
         local bd = autoRoll and BTN_GREEN_HBD or BTN_HOVER_BD
         self:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
         self:SetBackdropBorderColor(bd[1], bd[2], bd[3], bd[4])
     end)
     autoBtn:SetScript("OnLeave", function(self)
+        if not self:IsEnabled() then return end
         local bg = autoRoll and BTN_GREEN_BG or BTN_NORMAL_BG
         local bd = autoRoll and BTN_GREEN_BD or BTN_NORMAL_BD
         self:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
@@ -586,8 +588,13 @@ UpdateUI = function()
         ui.input:Show()
         ui.startBtn:Show()
     end
-    -- One-game auto-roll button
-    if autoRoll then
+    -- One-game auto-roll button: only clickable during an active game of ours
+    ui.autoBtn:SetEnabled(seq ~= nil)
+    if not seq then
+        ApplyFlatBackdrop(ui.autoBtn, BTN_DIM_BG, BTN_DIM_BD)
+        ui.autoBtn.label:SetTextColor(0.38, 0.38, 0.42)
+        ui.autoBtn.label:SetText(L.AUTO_ROLL_BTN)
+    elseif autoRoll then
         ApplyFlatBackdrop(ui.autoBtn, BTN_GREEN_BG, BTN_GREEN_BD)
         ui.autoBtn.label:SetTextColor(0.55, 1, 0.60)
         ui.autoBtn.label:SetText(L.AUTO_ROLL_ON)
@@ -701,10 +708,6 @@ local function HandleRoll(player, result, maxVal)
             opponent       = (not isMe) and player or nil,
         }
         UpdateUI()
-        -- Opponent opened the sequence; it's our turn
-        if not isMe and autoRoll then
-            RandomRoll(1, seq.currentMax)
-        end
         return
     end
 
@@ -908,9 +911,11 @@ local function CreateMinimapButton()
         info.text      = L.MENU_AUTOROLL
         info.checked   = autoRoll
         info.isNotRadio = true
+        info.disabled  = (seq == nil)
         info.func      = function(_, _, _, checked)
+            if not seq then return end
             autoRoll = not checked
-            if autoRoll and seq and not seq.lastRolledByMe then
+            if autoRoll and not seq.lastRolledByMe then
                 RandomRoll(1, seq.currentMax)
             end
             UpdateUI()
