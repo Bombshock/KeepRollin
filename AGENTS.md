@@ -92,24 +92,30 @@ A World of Warcraft Retail addon that watches system chat for `/roll` (`/rnd`) g
 - `README.md`, `CHANGELOG.md`, `LICENSE.md` — docs. Logos/screenshots (`*.png`, `*.svg`) are assets.
 - `CLAUDE.md` — Claude Code entry point; imports this file (`@AGENTS.md`) so the DOX contract loads every session.
 - `.luacheckrc` — lint config. `tools/` — release packaging (see `tools/AGENTS.md`). `builds/` — generated, gitignored.
+- `dev/` — dev-only Lua (see `dev/AGENTS.md`): listed in the `.toc` but excluded from releases because the build ships root files only; WoW skips missing `.toc` entries silently.
 
 ## Local Contracts
 
 - Runtime is the WoW Retail Lua 5.1 sandbox. `local addonName, addon = ...` is the addon vararg; shared state hangs off `addon` (only `addon.L` today).
 - Load order is fixed by the `.toc`: `Locales.lua` sets `addon.L` before `KeepRollin.lua` reads it. Any new file must be added to `KeepRollin.toc` in dependency order.
 - `Locales.lua`: `enUS` and `deDE` must stay key-parallel. Every new user-facing string gets a key in **both** tables — never hardcode display text in `KeepRollin.lua`.
-- Persistence goes through `KeepRollinDB` (declared in the `.toc`). Route new persisted fields through `SaveAllToDB` and the `PLAYER_LOGIN` load block; write history via `AddHistory`. Only sequences with `seq.mine == true` may ever be scored.
-- Auto-roll is armed for **one game only** (user requirement): the bottom-row button and the minimap menu toggle the in-memory `autoRoll` flag, both are disabled while no sequence is active (arming ahead of a game is not allowed), `ResetSequence` clears the flag whenever a sequence ends, and it must never be written to `KeepRollinDB`.
+- Persistence goes through `KeepRollinDB` (declared in the `.toc`). Route new persisted fields through `SaveAllToDB` and the `PLAYER_LOGIN` load block; write history via `AddHistory`. History is never truncated: the whole list is kept and persisted; the main window shows the newest `HISTORY_DISPLAY` (5) entries. Only sequences with `seq.mine == true` may ever be scored.
+- Auto-show is a persisted user setting (default on): the `autoShow` flag gates the window auto-open in `HandleRoll`, is toggled via a checkbox in the minimap right-click menu, and round-trips through `SaveAllToDB` / the `PLAYER_LOGIN` load block (`KeepRollinDB.autoShow ~= false` so absent means on).
+- Auto-roll is armed for **one game only** (user requirement): the bottom-row button toggles the in-memory `autoRoll` flag, is disabled while no sequence is active (arming ahead of a game is not allowed), `ResetSequence` clears the flag whenever a sequence ends, and it must never be written to `KeepRollinDB`. It is deliberately absent from the minimap menu.
+- Slash commands: `/kr` and `/keeprollin` are the primary commands; `/rm` and `/rollmatcher` are legacy aliases from before the RollMatcher→Keep Rollin rename and must keep working (user requirement). All four share one handler (`SlashCmdList["KEEPROLLIN"]`). Docs and printed messages reference `/kr`.
 - Game threshold (user requirement): rolls with a max of 1000 or less never auto-show the window, never start a new game, and can't be started from the input box. One constant, `MIN_GAME_MAX` in `KeepRollin.lua`, gates all three — keep them in sync through it.
-- UI is a flat purple/violet theme. Build new controls with the existing helpers — `MakeFlatButton`, `ApplyFlatBackdrop`, `HookButtonHover` — and the `BTN_*` color tables, rather than styling from scratch.
+- UI is a flat purple/violet theme. Build new controls with the existing helpers — `MakeFlatButton`, `ApplyFlatBackdrop`, `HookButtonHover` — and the `BTN_*` / `ZEBRA` color tables, rather than styling from scratch. History rows are formatted through the shared `SetHistoryRowText` in both windows.
+- Full-history window (`KeepRollinHistoryWindow`): opened from the minimap right-click menu, shows the same result/amount/opponent table as the main window but scrollable over the whole history, movable and resizable (custom thin scrollbar, bottom-right grip). Its open state, position, and size are deliberately never persisted (user requirement) — keep it out of `SaveAllToDB` and the `PLAYER_LOGIN` load block. It hides during combat and returns after, like the main window.
+- Dev seams (user requirement: screenshot/dev display modes must be display-only and absolutely never touch live data): `UpdateUI` and the number formatters render from `addon.dev` (`L`, `sep`, `state`) when set, falling back to live state; the slash handler dispatches unknown commands through `addon.devCommands` keyed on the first word, passing the rest of the message to the handler as one string; `Locales.lua` exposes both tables as `addon.locales`; the `CHAT_MSG_SYSTEM` handler calls the `addon.devChatDebug` hook (when set) with every raw line; `addon.ui` / `addon.historyWin` / `addon.UpdateUI` / `addon.HandleRoll` are exported for `dev/` files. The history window's `Refresh` also renders from `addon.dev.state.history` when set. Nothing may ever copy `addon.dev` values into live variables or `KeepRollinDB`. (`dev/Test.lua` is the deliberate exception to display-only: it feeds simulated rolls into `addon.HandleRoll`, the same live entry point real chat rolls take.)
 - Releases: bump `## Version` in `KeepRollin.toc` and add a matching `CHANGELOG.md` entry together; the build script reads the version from the `.toc`.
 - `## Interface` lists **every** client the build supports — current live plus the next patch's PTR build (e.g. `120007, 120100`) — so a single release loads un-flagged on both and needs no cutover on patch day. Prepare for an upcoming patch by appending its interface number, not by branching or by replacing the live one. Drop an old number only when that client is no longer supported. Branch per-patch only if the two clients ever need materially different code.
 
 ## Verification
 
 - Lint from the addon folder: `luacheck .`. `.luacheckrc` whitelists the addon's own globals (`KeepRollinDB`, slash globals) and the WoW API surface it calls; add to `read_globals` when you use a new API so typos still get flagged.
-- No automated tests. Verify game logic in-game with `/rm test <result> <max> [me|name]` (inject simulated rolls) and `/rm debug` (echo raw system-chat lines).
+- No automated tests. Verify game logic in-game with the dev-only commands (local checkouts): `/kr test <result> <max> [me|name]` (inject simulated rolls), `/kr debug` (echo raw system-chat lines), `/kr screenshot` (English fake-data display for screenshots).
 
 ## Child DOX Index
 
 - `tools/` — [tools/AGENTS.md](tools/AGENTS.md): zero-dependency Node release-packaging script that zips the shippable addon files.
+- `dev/` — [dev/AGENTS.md](dev/AGENTS.md): dev-only Lua files (screenshot mode) that load locally via the `.toc` but never ship.

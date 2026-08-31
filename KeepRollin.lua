@@ -32,14 +32,18 @@ local sessionLosses = 0
 local overallWins   = 0
 local overallLosses = 0
 
--- history: array of {won=bool, amount=number, opponent=string}, newest first
+-- history: array of {won=bool, amount=number, opponent=string}, newest first.
+-- The whole list is kept and persisted; the main window shows the newest
+-- HISTORY_DISPLAY entries, the history window scrolls over everything.
 local history = {}
-local MAX_HISTORY     = 10
 local HISTORY_DISPLAY = 5
 
 -- Auto-roll is armed for one game only: cleared whenever the sequence
 -- ends (win, loss, abort, reset) and never written to KeepRollinDB.
 local autoRoll = false
+
+-- Whether qualifying rolls auto-open the window; persisted, default on.
+local autoShow = true
 
 -- Rolls with a max at or below this never auto-show the window and never
 -- start a new game; keeps loot rolls and other small /rolls out of scoring.
@@ -52,17 +56,25 @@ local MIN_GAME_MAX = 1000
 local THOUSANDS_SEP = (GetLocale() == "deDE") and "." or ","
 local GOLD_ICON = "|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:0:0|t"
 
+-- dev/Screenshot.lua (dev-only, not shipped) may set addon.dev to render the
+-- window with a foreign locale's separator without touching live state.
+local function Sep()
+    return (addon.dev and addon.dev.sep) or THOUSANDS_SEP
+end
+
 local function FormatNumber(n)
-    local s = tostring(math.abs(n)):reverse():gsub("(%d%d%d)", "%1" .. THOUSANDS_SEP):reverse()
-    if s:sub(1, 1) == THOUSANDS_SEP then s = s:sub(2) end
+    local sep = Sep()
+    local s = tostring(math.abs(n)):reverse():gsub("(%d%d%d)", "%1" .. sep):reverse()
+    if s:sub(1, 1) == sep then s = s:sub(2) end
     return (n < 0 and "-" or "") .. s
 end
 
 local function FormatScore(n)
+    local sep = Sep()
     local abs = math.abs(n)
     local s = tostring(abs)
-    s = s:reverse():gsub("(%d%d%d)", "%1" .. THOUSANDS_SEP):reverse()
-    if s:sub(1, 1) == THOUSANDS_SEP then s = s:sub(2) end
+    s = s:reverse():gsub("(%d%d%d)", "%1" .. sep):reverse()
+    if s:sub(1, 1) == sep then s = s:sub(2) end
     local sign = n < 0 and "-" or ""
     return sign .. s .. " " .. GOLD_ICON
 end
@@ -71,6 +83,7 @@ end
 -- Forward declarations
 -- ─────────────────────────────────────────────
 local ui
+local histWin
 local UpdateUI
 local minimapBtn
 
@@ -84,9 +97,6 @@ local function AddHistory(won, amount, opponent)
         amount   = amount,
         opponent = opponent or L.HISTORY_UNKNOWN,
     })
-    if #history > MAX_HISTORY then
-        table.remove(history)
-    end
     if KeepRollinDB then
         KeepRollinDB.history = history
     end
@@ -109,6 +119,7 @@ local function SaveAllToDB()
     KeepRollinDB.history        = history
     KeepRollinDB.lastRollAmount = ui.GetInputValue()
     KeepRollinDB.windowOpen     = ui:IsShown()
+    KeepRollinDB.autoShow       = autoShow
     local point, _, relPoint, x, y = ui:GetPoint(1)
     if point then
         KeepRollinDB.winPos = { point = point, relPoint = relPoint, x = x, y = y }
@@ -169,6 +180,12 @@ local BTN_BLUE_HBD   = { 0.30, 0.55, 0.88, 1 }
 local BTN_DIM_BG     = { 0.10, 0.10, 0.13, 0.75 }
 local BTN_DIM_BD     = { 0.20, 0.19, 0.26, 0.7 }
 
+-- Zebra row colors for the history tables (main window + history window)
+local ZEBRA = {
+    { 0.09, 0.08, 0.14, 0.65 },
+    { 0.13, 0.11, 0.20, 0.50 },
+}
+
 local FLAT_BACKDROP = {
     bgFile   = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\Buttons\\WHITE8X8",
@@ -206,6 +223,18 @@ local function MakeFlatButton(parent, w, h, text, textColor, bgColors, bdColors,
     if textColor then label:SetTextColor(textColor[1], textColor[2], textColor[3]) end
     btn.label = label
     return btn
+end
+
+-- Fills one history row (result/amount/opponent FontStrings) from an entry;
+-- shared by the main window's 5-row table and the full-history window.
+local function SetHistoryRowText(row, entry)
+    row.result:SetText(entry.won
+        and "|cff33FF66W|r"
+        or  "|cffFF4444L|r")
+    row.amount:SetText(entry.won
+        and ("|cff33FF66+" .. FormatScore(entry.amount) .. "|r")
+        or  ("|cffFF4444-" .. FormatScore(entry.amount) .. "|r"))
+    row.opponent:SetText("|cff9988BB" .. entry.opponent .. "|r")
 end
 
 -- ─────────────────────────────────────────────
@@ -275,7 +304,7 @@ local function CreateUI()
     close:SetScript("OnClick", function() win:Hide() end)
 
     -- ── Stat boxes (session left, overall right) ──────────────────────────
-    local function MakeStatBox(anchor, side)
+    local function MakeStatBox(side)
         local box = CreateFrame("Frame", nil, win, "BackdropTemplate")
         box:SetSize(126, 54)
         box:SetPoint("TOP" .. side, win, "TOP" .. side,
@@ -287,10 +316,11 @@ local function CreateUI()
         return box
     end
 
-    local sessBox = MakeStatBox(win, "LEFT")
+    local sessBox = MakeStatBox("LEFT")
     local sessBoxTitle = sessBox:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     sessBoxTitle:SetPoint("TOPLEFT", sessBox, "TOPLEFT", 7, -6)
     sessBoxTitle:SetText("|cff9988CC" .. L.BOX_SESSION .. "|r")
+    win.sessBoxTitle = sessBoxTitle
 
     local scoreLabel = sessBox:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     scoreLabel:SetPoint("TOPLEFT", sessBoxTitle, "BOTTOMLEFT", 0, -2)
@@ -302,10 +332,11 @@ local function CreateUI()
     sessWL:SetWidth(116)
     win.sessWL = sessWL
 
-    local overallBox = MakeStatBox(win, "RIGHT")
+    local overallBox = MakeStatBox("RIGHT")
     local overallBoxTitle = overallBox:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     overallBoxTitle:SetPoint("TOPLEFT", overallBox, "TOPLEFT", 7, -6)
     overallBoxTitle:SetText("|cff9988CC" .. L.BOX_OVERALL .. "|r")
+    win.overallBoxTitle = overallBoxTitle
 
     local overallLabel = overallBox:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     overallLabel:SetPoint("TOPLEFT", overallBoxTitle, "BOTTOMLEFT", 0, -2)
@@ -364,14 +395,8 @@ local function CreateUI()
         fs:SetText(text)
         return fs
     end
-    ColHeader(HC_AMOUNT, L.COL_AMOUNT)
-    ColHeader(HC_OPP,    L.COL_OPPONENT)
-
-    -- Zebra row colors
-    local ZEBRA = {
-        { 0.09, 0.08, 0.14, 0.65 },
-        { 0.13, 0.11, 0.20, 0.50 },
-    }
+    win.colAmount   = ColHeader(HC_AMOUNT, L.COL_AMOUNT)
+    win.colOpponent = ColHeader(HC_OPP,    L.COL_OPPONENT)
 
     win.histRows = {}
     for i = 1, HISTORY_DISPLAY do
@@ -546,33 +571,284 @@ local function CreateUI()
 end
 
 ui = CreateUI()
+addon.ui = ui
+
+-- ─────────────────────────────────────────────
+-- Full-history window
+-- ─────────────────────────────────────────────
+-- Opened from the minimap right-click menu. Same three-column list as the
+-- main window's recent-rounds table, but scrollable over the whole history
+-- and resizable. Its open state, position, and size are never persisted.
+
+local function CreateHistoryWindow()
+    local HEADER_H = 32   -- header bar height
+    local LIST_TOP = 35   -- 1px border + header + 2px accent line
+    local COLHDR_H = 16   -- column header bar height
+    local ROW_H    = 16
+    local TRACK_W  = 5    -- scrollbar track width
+
+    -- Column x offsets, relative to the content area (1px inside the window
+    -- edge — matching the main window's 10/34/140 offsets from the frame).
+    local HC_RESULT = 11
+    local HC_AMOUNT = 33
+    local HC_OPP    = 139
+
+    local win = CreateFrame("Frame", "KeepRollinHistoryWindow", UIParent, "BackdropTemplate")
+    win:SetSize(282, 300)
+    win:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
+    win:SetMovable(true)
+    win:SetResizable(true)
+    win:SetResizeBounds(230, 160)
+    win:EnableMouse(true)
+    win:RegisterForDrag("LeftButton")
+    win:SetScript("OnDragStart", win.StartMoving)
+    win:SetScript("OnDragStop", win.StopMovingOrSizing)
+    win:SetFrameStrata("HIGH")
+    ApplyFlatBackdrop(win,
+        { 0.07, 0.07, 0.11, 0.97 },
+        { 0.22, 0.18, 0.32, 1 })
+
+    -- ── Header bar (same look as the main window) ─────────────────────────
+    local headerBg = win:CreateTexture(nil, "BACKGROUND", nil, 1)
+    headerBg:SetPoint("TOPLEFT",  win, "TOPLEFT",  1, -1)
+    headerBg:SetPoint("TOPRIGHT", win, "TOPRIGHT", -1, -1)
+    headerBg:SetHeight(HEADER_H)
+    headerBg:SetColorTexture(0.13, 0.10, 0.22, 1)
+
+    local accentLine = win:CreateTexture(nil, "BORDER")
+    accentLine:SetPoint("TOPLEFT",  headerBg, "BOTTOMLEFT",  0, 0)
+    accentLine:SetPoint("TOPRIGHT", headerBg, "BOTTOMRIGHT", 0, 0)
+    accentLine:SetHeight(2)
+    accentLine:SetColorTexture(0.52, 0.32, 0.92, 1)
+
+    local headerIcon = win:CreateTexture(nil, "OVERLAY")
+    headerIcon:SetSize(18, 18)
+    headerIcon:SetPoint("LEFT", headerBg, "LEFT", 10, 0)
+    headerIcon:SetTexture("Interface\\Icons\\inv_misc_dice_02")
+
+    local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("CENTER", headerBg, "CENTER", 0, 0)
+    title:SetText(L.HISTORY_WIN_TITLE)
+    title:SetTextColor(1, 0.86, 0.42)
+    win.titleText = title
+
+    local close = CreateFrame("Button", nil, win)
+    close:SetSize(24, 24)
+    close:SetPoint("RIGHT", headerBg, "RIGHT", -6, 0)
+    local closeBg = close:CreateTexture(nil, "BACKGROUND")
+    closeBg:SetAllPoints()
+    closeBg:SetColorTexture(0.5, 0.1, 0.1, 0)
+    local closeLabel = close:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    closeLabel:SetAllPoints()
+    closeLabel:SetText("x")
+    closeLabel:SetTextColor(0.55, 0.45, 0.70)
+    close:SetScript("OnEnter", function()
+        closeBg:SetColorTexture(0.5, 0.1, 0.1, 0.7)
+        closeLabel:SetTextColor(1, 0.35, 0.35)
+    end)
+    close:SetScript("OnLeave", function()
+        closeBg:SetColorTexture(0.5, 0.1, 0.1, 0)
+        closeLabel:SetTextColor(0.55, 0.45, 0.70)
+    end)
+    close:SetScript("OnClick", function() win:Hide() end)
+
+    -- ── Column header bar ─────────────────────────────────────────────────
+    local colHdrBg = win:CreateTexture(nil, "BACKGROUND", nil, 1)
+    colHdrBg:SetHeight(COLHDR_H)
+    colHdrBg:SetPoint("TOPLEFT",  win, "TOPLEFT",  1, -LIST_TOP)
+    colHdrBg:SetPoint("TOPRIGHT", win, "TOPRIGHT", -1, -LIST_TOP)
+    colHdrBg:SetColorTexture(0.15, 0.12, 0.24, 1)
+
+    local function ColHeader(x, text)
+        local fs = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        fs:SetPoint("TOPLEFT", colHdrBg, "TOPLEFT", x, -1)
+        fs:SetTextColor(0.60, 0.52, 0.80)
+        fs:SetText(text)
+        return fs
+    end
+    win.colAmount   = ColHeader(HC_AMOUNT, L.COL_AMOUNT)
+    win.colOpponent = ColHeader(HC_OPP,    L.COL_OPPONENT)
+
+    -- ── Scrollable list ───────────────────────────────────────────────────
+    local scroll = CreateFrame("ScrollFrame", nil, win)
+    scroll:SetPoint("TOPLEFT",     win, "TOPLEFT",     1, -(LIST_TOP + COLHDR_H))
+    scroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -(TRACK_W + 3), 1)
+    scroll:EnableMouseWheel(true)
+
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(1, 1)
+    scroll:SetScrollChild(content)
+
+    -- Thin custom scrollbar: track + proportional (non-interactive) thumb
+    local track = CreateFrame("Frame", nil, win, "BackdropTemplate")
+    track:SetWidth(TRACK_W)
+    track:SetPoint("TOPRIGHT",    win, "TOPRIGHT",    -2, -(LIST_TOP + COLHDR_H))
+    track:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -2, 2)
+    ApplyFlatBackdrop(track,
+        { 0.10, 0.09, 0.15, 0.9 },
+        { 0.10, 0.09, 0.15, 0 })
+
+    local thumb = track:CreateTexture(nil, "OVERLAY")
+    thumb:SetWidth(TRACK_W)
+    thumb:SetColorTexture(0.42, 0.32, 0.66, 0.9)
+    thumb:Hide()
+
+    local function UpdateThumb()
+        local contentH = content:GetHeight()
+        local viewH    = scroll:GetHeight()
+        if viewH <= 0 or contentH <= viewH then thumb:Hide() return end
+        thumb:Show()
+        local trackH = track:GetHeight()
+        local thumbH = math.max(16, trackH * viewH / contentH)
+        thumb:SetHeight(thumbH)
+        local frac = scroll:GetVerticalScroll() / (contentH - viewH)
+        thumb:ClearAllPoints()
+        thumb:SetPoint("TOPRIGHT", track, "TOPRIGHT", 0, -frac * (trackH - thumbH))
+    end
+
+    local function ClampScroll()
+        local range = math.max(0, content:GetHeight() - scroll:GetHeight())
+        if scroll:GetVerticalScroll() > range then
+            scroll:SetVerticalScroll(range)
+        end
+    end
+
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local range = math.max(0, content:GetHeight() - self:GetHeight())
+        local new = math.max(0, math.min(range, self:GetVerticalScroll() - delta * ROW_H * 3))
+        self:SetVerticalScroll(new)
+        UpdateThumb()
+    end)
+
+    -- Rows stretch with the content, so the table follows every resize
+    scroll:SetScript("OnSizeChanged", function(self, w)
+        content:SetWidth(w)
+        ClampScroll()
+        UpdateThumb()
+    end)
+
+    -- Resize grip
+    local grip = CreateFrame("Button", nil, win)
+    grip:SetSize(16, 16)
+    grip:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -1, 1)
+    grip:SetFrameLevel(win:GetFrameLevel() + 5)
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    grip:SetScript("OnMouseDown", function() win:StartSizing("BOTTOMRIGHT") end)
+    grip:SetScript("OnMouseUp", function()
+        win:StopMovingOrSizing()
+        ClampScroll()
+        UpdateThumb()
+    end)
+
+    -- Empty-state label
+    local empty = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    empty:SetPoint("TOP", win, "TOP", 0, -(LIST_TOP + COLHDR_H + 12))
+    empty:SetText(L.HISTORY_EMPTY)
+    empty:Hide()
+    win.empty = empty
+
+    -- Rows are created once on demand and reused; cells match the main
+    -- window's table (result / amount / opponent, zebra background).
+    local rows = {}
+    local function AcquireRow(i)
+        if rows[i] then return rows[i] end
+        local row = CreateFrame("Frame", nil, content)
+        row:SetHeight(ROW_H)
+        row:SetPoint("TOPLEFT",  content, "TOPLEFT",  0, -(i - 1) * ROW_H)
+        row:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -(i - 1) * ROW_H)
+
+        local zc = ZEBRA[(i % 2) + 1]
+        local bg = row:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(zc[1], zc[2], zc[3], zc[4])
+
+        local function Cell(x, w)
+            local fs = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            fs:SetPoint("LEFT", row, "LEFT", x, 0)
+            if w then fs:SetWidth(w) end
+            fs:SetJustifyH("LEFT")
+            fs:SetWordWrap(false)
+            return fs
+        end
+
+        row.result = Cell(HC_RESULT, HC_AMOUNT - HC_RESULT - 4)
+        row.amount = Cell(HC_AMOUNT, HC_OPP - HC_AMOUNT - 4)
+        -- Opponent column takes all remaining width and grows on resize
+        local opp = Cell(HC_OPP)
+        opp:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+        row.opponent = opp
+
+        rows[i] = row
+        return row
+    end
+
+    function win.Refresh()
+        -- Renders from addon.dev when set (dev display seam), live otherwise.
+        local dev  = addon.dev
+        local hist = (dev and dev.state and dev.state.history) or history
+
+        for i = 1, #hist do
+            local row = AcquireRow(i)
+            SetHistoryRowText(row, hist[i])
+            row:Show()
+        end
+        for i = #hist + 1, #rows do
+            rows[i]:Hide()
+        end
+        content:SetHeight(math.max(1, #hist * ROW_H))
+
+        if #hist == 0 then empty:Show() else empty:Hide() end
+        ClampScroll()
+        UpdateThumb()
+    end
+
+    win:SetScript("OnShow", win.Refresh)
+    win:Hide()
+    return win
+end
+
+histWin = CreateHistoryWindow()
+addon.historyWin = histWin
 
 -- ─────────────────────────────────────────────
 -- UpdateUI
 -- ─────────────────────────────────────────────
 
 UpdateUI = function()
+    -- The view to render. dev/Screenshot.lua (dev-only, not shipped) may swap
+    -- in a fake view + locale via addon.dev; the live variables that
+    -- SaveAllToDB persists are never modified through this path.
+    local dev = addon.dev
+    local T = (dev and dev.L) or L
+    local v = (dev and dev.state) or {
+        sessionScore = sessionScore, sessionWins = sessionWins, sessionLosses = sessionLosses,
+        overallScore = overallScore, overallWins = overallWins, overallLosses = overallLosses,
+        seq = seq, autoRoll = autoRoll, history = history,
+    }
+
     -- Session stat box
-    local sc = sessionScore >= 0 and "|cff33FF66" or "|cffFF4444"
-    ui.scoreLabel:SetText(sc .. FormatScore(sessionScore) .. "|r")
-    ui.sessWL:SetText(string.format("|cff33CC66%dW|r  |cffCC3333%dL|r", sessionWins, sessionLosses))
+    local sc = v.sessionScore >= 0 and "|cff33FF66" or "|cffFF4444"
+    ui.scoreLabel:SetText(sc .. FormatScore(v.sessionScore) .. "|r")
+    ui.sessWL:SetText(string.format("|cff33CC66%dW|r  |cffCC3333%dL|r", v.sessionWins, v.sessionLosses))
 
     -- Overall stat box
-    local oc = overallScore >= 0 and "|cff33FF66" or "|cffFF4444"
-    ui.overallLabel:SetText(oc .. FormatScore(overallScore) .. "|r")
-    ui.overallWL:SetText(string.format("|cff33CC66%dW|r  |cffCC3333%dL|r", overallWins, overallLosses))
+    local oc = v.overallScore >= 0 and "|cff33FF66" or "|cffFF4444"
+    ui.overallLabel:SetText(oc .. FormatScore(v.overallScore) .. "|r")
+    ui.overallWL:SetText(string.format("|cff33CC66%dW|r  |cffCC3333%dL|r", v.overallWins, v.overallLosses))
 
     -- Sequence status
-    if seq then
-        ui.status:SetText(string.format(L.SEQ_STATUS, FormatNumber(seq.max), FormatNumber(seq.currentMax)))
-        if seq.opponent then
-            ui.opponentLabel:SetText(string.format(L.SEQ_OPPONENT, seq.opponent))
+    if v.seq then
+        ui.status:SetText(string.format(T.SEQ_STATUS, FormatNumber(v.seq.max), FormatNumber(v.seq.currentMax)))
+        if v.seq.opponent then
+            ui.opponentLabel:SetText(string.format(T.SEQ_OPPONENT, v.seq.opponent))
         else
             ui.opponentLabel:SetText("")
         end
 
-        local rollEnabled = not seq.lastRolledByMe and not autoRoll
-        ui.btn.label:SetText(string.format(L.ROLL_BTN, seq.currentMax))
+        local rollEnabled = not v.seq.lastRolledByMe and not v.autoRoll
+        ui.btn.label:SetText(string.format(T.ROLL_BTN, v.seq.currentMax))
         ui.btn:SetEnabled(rollEnabled)
         if rollEnabled then
             ApplyFlatBackdrop(ui.btn, BTN_GREEN_BG, BTN_GREEN_BD)
@@ -587,7 +863,7 @@ UpdateUI = function()
         ui.startBtn:Hide()
         ui:Show()
     else
-        ui.status:SetText(L.WAITING)
+        ui.status:SetText(T.WAITING)
         ui.opponentLabel:SetText("")
         ui.btn:Hide()
         ui.abortBtn:Hide()
@@ -595,23 +871,23 @@ UpdateUI = function()
         ui.startBtn:Show()
     end
     -- One-game auto-roll button: only clickable during an active game of ours
-    ui.autoBtn:SetEnabled(seq ~= nil)
-    if not seq then
+    ui.autoBtn:SetEnabled(v.seq ~= nil)
+    if not v.seq then
         ApplyFlatBackdrop(ui.autoBtn, BTN_DIM_BG, BTN_DIM_BD)
         ui.autoBtn.label:SetTextColor(0.38, 0.38, 0.42)
-        ui.autoBtn.label:SetText(L.AUTO_ROLL_BTN)
-    elseif autoRoll then
+        ui.autoBtn.label:SetText(T.AUTO_ROLL_BTN)
+    elseif v.autoRoll then
         ApplyFlatBackdrop(ui.autoBtn, BTN_GREEN_BG, BTN_GREEN_BD)
         ui.autoBtn.label:SetTextColor(0.55, 1, 0.60)
-        ui.autoBtn.label:SetText(L.AUTO_ROLL_ON)
+        ui.autoBtn.label:SetText(T.AUTO_ROLL_ON)
     else
         ApplyFlatBackdrop(ui.autoBtn, BTN_NORMAL_BG, BTN_NORMAL_BD)
         ui.autoBtn.label:SetTextColor(0.72, 0.68, 0.88)
-        ui.autoBtn.label:SetText(L.AUTO_ROLL_BTN)
+        ui.autoBtn.label:SetText(T.AUTO_ROLL_BTN)
     end
 
     -- History table rows
-    if #history == 0 then
+    if #v.history == 0 then
         ui.histEmpty:Show()
         for i = 1, HISTORY_DISPLAY do
             ui.histRows[i].result:SetText("")
@@ -622,15 +898,9 @@ UpdateUI = function()
         ui.histEmpty:Hide()
         for i = 1, HISTORY_DISPLAY do
             local row   = ui.histRows[i]
-            local entry = history[i]
+            local entry = v.history[i]
             if entry then
-                row.result:SetText(entry.won
-                    and "|cff33FF66W|r"
-                    or  "|cffFF4444L|r")
-                row.amount:SetText(entry.won
-                    and ("|cff33FF66+" .. FormatScore(entry.amount) .. "|r")
-                    or  ("|cffFF4444-" .. FormatScore(entry.amount) .. "|r"))
-                row.opponent:SetText("|cff9988BB" .. entry.opponent .. "|r")
+                SetHistoryRowText(row, entry)
             else
                 row.result:SetText("")
                 row.amount:SetText("")
@@ -638,7 +908,13 @@ UpdateUI = function()
             end
         end
     end
+
+    if histWin and histWin:IsShown() then
+        histWin.Refresh()
+    end
 end
+
+addon.UpdateUI = UpdateUI
 
 UpdateUI()
 
@@ -681,7 +957,7 @@ local function IsGroupMember(name)
 end
 
 local function HandleRoll(player, result, maxVal)
-    if maxVal > MIN_GAME_MAX and not ui:IsShown() and IsGroupMember(player) then
+    if autoShow and maxVal > MIN_GAME_MAX and not ui:IsShown() and IsGroupMember(player) then
         ui:Show()
     end
 
@@ -761,11 +1037,15 @@ local function HandleRoll(player, result, maxVal)
     end
 end
 
+-- Dev seam: dev/Test.lua injects simulated rolls through the live entry point.
+addon.HandleRoll = HandleRoll
+
 -- ─────────────────────────────────────────────
 -- Event handler
 -- ─────────────────────────────────────────────
 
-local wasShownBeforeCombat = false
+local wasShownBeforeCombat  = false
+local histShownBeforeCombat = false
 
 local frame = CreateFrame("Frame", "KeepRollinFrame", UIParent)
 frame:RegisterEvent("CHAT_MSG_SYSTEM")
@@ -789,7 +1069,9 @@ frame:SetScript("OnEvent", function(self, event, ...)
         overallWins   = KeepRollinDB.overallWins   or 0
         overallLosses = KeepRollinDB.overallLosses or 0
         history       = KeepRollinDB.history       or {}
+        autoShow      = KeepRollinDB.autoShow ~= false
         KeepRollinDB.autoRoll = nil  -- legacy persisted flag; auto-roll is per-game now
+        KeepRollinDB.debug    = nil  -- legacy persisted flag; debug is dev-only and in-memory now
         if KeepRollinDB.lastRollAmount then
             local raw = tostring(KeepRollinDB.lastRollAmount)
             local formatted = raw:reverse():gsub("(%d%d%d)", "%1" .. THOUSANDS_SEP):reverse()
@@ -809,9 +1091,13 @@ frame:SetScript("OnEvent", function(self, event, ...)
         SaveAllToDB()
 
     elseif event == "PLAYER_REGEN_DISABLED" then
-        wasShownBeforeCombat = ui:IsShown()
+        wasShownBeforeCombat  = ui:IsShown()
+        histShownBeforeCombat = histWin:IsShown()
         if wasShownBeforeCombat then
             ui:Hide()
+        end
+        if histShownBeforeCombat then
+            histWin:Hide()
         end
 
     elseif event == "PLAYER_REGEN_ENABLED" then
@@ -819,14 +1105,16 @@ frame:SetScript("OnEvent", function(self, event, ...)
             ui:Show()
             wasShownBeforeCombat = false
         end
+        if histShownBeforeCombat then
+            histWin:Show()
+            histShownBeforeCombat = false
+        end
 
     elseif event == "CHAT_MSG_SYSTEM" then
         local msg = ...
-        if KeepRollinDB and KeepRollinDB.debug then
-            local ok, str = pcall(tostring, msg)
-            print("|cffFFFF00[RM debug]|r " .. (ok and str or "<secret>"))
-        end
-        local ok, player, result, minVal, maxVal = pcall(ParseRoll, msg)
+        -- Dev seam: dev/Test.lua's /kr debug echoes raw system-chat lines.
+        if addon.devChatDebug then addon.devChatDebug(msg) end
+        local ok, player, result, _, maxVal = pcall(ParseRoll, msg)
         if ok and player and result and maxVal then
             HandleRoll(player, result, maxVal)
         end
@@ -884,7 +1172,7 @@ local function CreateMinimapButton()
     -- Drag to reposition around minimap
     btn:RegisterForDrag("LeftButton")
     btn:SetScript("OnDragStart", function(self)
-        self:SetScript("OnUpdate", function(self)
+        self:SetScript("OnUpdate", function()
             local cx, cy = Minimap:GetCenter()
             local mx, my = GetCursorPosition()
             local scale  = Minimap:GetEffectiveScale()
@@ -914,17 +1202,18 @@ local function CreateMinimapButton()
         UIDropDownMenu_AddButton(info)
 
         info = UIDropDownMenu_CreateInfo()
-        info.text      = L.MENU_AUTOROLL
-        info.checked   = autoRoll
+        info.text         = L.MENU_HISTORY
+        info.notCheckable = true
+        info.func         = function() histWin:Show() end
+        UIDropDownMenu_AddButton(info)
+
+        info = UIDropDownMenu_CreateInfo()
+        info.text       = L.MENU_AUTOSHOW
+        info.checked    = autoShow
         info.isNotRadio = true
-        info.disabled  = (seq == nil)
-        info.func      = function(_, _, _, checked)
-            if not seq then return end
-            autoRoll = not checked
-            if autoRoll and not seq.lastRolledByMe then
-                RandomRoll(1, seq.currentMax)
-            end
-            UpdateUI()
+        info.func       = function(_, _, _, checked)
+            autoShow = not checked
+            SaveAllToDB()
         end
         UIDropDownMenu_AddButton(info)
     end
@@ -968,34 +1257,14 @@ minimapBtn = CreateMinimapButton()
 -- Slash commands
 -- ─────────────────────────────────────────────
 
-SLASH_KEEPROLLIN1 = "/rm"
-SLASH_KEEPROLLIN2 = "/rollmatcher"
+SLASH_KEEPROLLIN1 = "/kr"
+SLASH_KEEPROLLIN2 = "/keeprollin"
+SLASH_KEEPROLLIN3 = "/rm"          -- legacy alias (pre-rename)
+SLASH_KEEPROLLIN4 = "/rollmatcher" -- legacy alias (pre-rename)
 SlashCmdList["KEEPROLLIN"] = function(msg)
     local cmd = strtrim(msg):lower()
 
-    if cmd == "debug" then
-        KeepRollinDB = KeepRollinDB or {}
-        KeepRollinDB.debug = not KeepRollinDB.debug
-        print("Keep Rollin debug: " .. (KeepRollinDB.debug and "|cff00FF00on|r" or "|cffFF3333off|r"))
-
-    elseif cmd:sub(1, 5) == "test " then
-        -- /rm test <result> <max> [me|name]
-        -- Simulates a roll. "me" = your own roll, any other word = that
-        -- player's roll (lets you simulate two strangers), default "TestOpponent".
-        local resultStr, maxStr, who = cmd:match("^test (%d+) (%d+)%s*(.*)")
-        local result, maxVal = tonumber(resultStr), tonumber(maxStr)
-        if not result or not maxVal then
-            print("|cffFF3333[RM]|r Usage: /rm test <result> <max> [me|name]")
-        else
-            local simulatedName = (who == "me") and playerName
-                or (who ~= "" and who)
-                or "TestOpponent"
-            print(string.format("|cffFFFF00[RM test]|r Injecting roll: %s rolled %d (%d-%d)",
-                simulatedName, result, 1, maxVal))
-            HandleRoll(simulatedName, result, maxVal)
-        end
-
-    elseif cmd == "reset session" then
+    if cmd == "reset session" then
         sessionScore  = 0
         sessionWins   = 0
         sessionLosses = 0
@@ -1023,6 +1292,12 @@ SlashCmdList["KEEPROLLIN"] = function(msg)
 
     elseif cmd == "reset" then
         print(L.RESET_USAGE)
+
+    elseif addon.devCommands and addon.devCommands[cmd:match("^(%S+)") or ""] then
+        -- Registered by dev-only files (e.g. dev/Screenshot.lua); the table
+        -- doesn't exist in shipped builds. Dispatched on the first word; the
+        -- handler receives the rest of the message as one string.
+        addon.devCommands[cmd:match("^(%S+)")](cmd:match("^%S+%s*(.*)$"))
 
     else
         if ui:IsShown() then

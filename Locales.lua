@@ -1,8 +1,8 @@
 -- Locales.lua
-local addonName, addon = ...
+local _, addon = ...
 
 local deDE = {
-    LOADED              = "Keep Rollin geladen.  |cff00FF00/rm|r zum Umschalten.",
+    LOADED              = "Keep Rollin geladen.  |cff00FF00/kr|r zum Umschalten.",
     SCORE_RESET_SESSION = "Keep Rollin Sitzungspunktestand zurückgesetzt.",
     SCORE_RESET_ALL     = "Keep Rollin Alle Punkte zurückgesetzt.",
     TITLE               = "Keep Rollin",
@@ -22,12 +22,14 @@ local deDE = {
     HISTORY_LOSS        = "|cffFF3333-%s|r  vs %s",
     HISTORY_UNKNOWN     = "Unbekannt",
     HISTORY_EMPTY       = "|cff555555Noch keine Runden.|r",
-    RESET_USAGE         = "Verwendung: /rm reset session  oder  /rm reset all",
+    RESET_USAGE         = "Verwendung: /kr reset session  oder  /kr reset all",
     AUTO_ROLL_BTN       = "Automatisch würfeln (dieses Spiel)",
     AUTO_ROLL_ON        = "Automatik aktiv – Klick zum Stoppen",
     ABORT_BTN           = "Abbrechen",
     MENU_RESET          = "Sitzung zurücksetzen",
-    MENU_AUTOROLL       = "Automatisch würfeln (dieses Spiel)",
+    MENU_AUTOSHOW       = "Fenster bei Würfen automatisch öffnen",
+    MENU_HISTORY        = "Gesamten Verlauf anzeigen",
+    HISTORY_WIN_TITLE   = "Verlauf",
     BOX_SESSION         = "Sitzung",
     BOX_OVERALL         = "Gesamt",
     COL_AMOUNT          = "Betrag",
@@ -35,7 +37,7 @@ local deDE = {
 }
 
 local enUS = {
-    LOADED              = "Keep Rollin loaded.  |cff00FF00/rm|r to toggle.",
+    LOADED              = "Keep Rollin loaded.  |cff00FF00/kr|r to toggle.",
     SCORE_RESET_SESSION = "Keep Rollin Session score reset.",
     SCORE_RESET_ALL     = "Keep Rollin All scores reset.",
     TITLE               = "Keep Rollin",
@@ -55,16 +57,21 @@ local enUS = {
     HISTORY_LOSS        = "|cffFF3333-%s|r  vs %s",
     HISTORY_UNKNOWN     = "Unknown",
     HISTORY_EMPTY       = "|cff555555No rounds yet.|r",
-    RESET_USAGE         = "Usage: /rm reset session  or  /rm reset all",
+    RESET_USAGE         = "Usage: /kr reset session  or  /kr reset all",
     AUTO_ROLL_BTN       = "Auto-roll this game",
     AUTO_ROLL_ON        = "Auto-rolling – click to stop",
     ABORT_BTN           = "Abort",
     MENU_RESET          = "Reset Session",
-    MENU_AUTOROLL       = "Auto-roll this game",
+    MENU_AUTOSHOW       = "Auto-open window on rolls",
+    MENU_HISTORY        = "Show full history",
+    HISTORY_WIN_TITLE   = "History",
     BOX_SESSION         = "Session",
     BOX_OVERALL         = "Overall",
     COL_AMOUNT          = "Amount",
     COL_OPPONENT        = "Opponent",
 }
+
+-- Exposed for dev-only tooling (dev/Screenshot.lua forces enUS for screenshots).
+addon.locales = { enUS = enUS, deDE = deDE }
 
 addon.L = (GetLocale() == "deDE") and deDE or enUS

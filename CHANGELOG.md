@@ -2,6 +2,19 @@
 
 All notable changes to Keep Rollin are documented here.
 
+## [1.5] - 2026-08-31
+
+### Added
+- **Full-history window** — the minimap right-click menu has a new "Show full history" entry that opens a separate window listing every round ever recorded, in the same result/amount/opponent table as the main window. The list scrolls with the mouse wheel (thin scrollbar on the right), and the window is movable and resizable via a bottom-right grip — the table stretches and shows more rows as you resize. It always starts closed: its open state is deliberately not saved between sessions. Like the main window, it hides during combat and returns afterwards.
+- **Auto-open toggle** — a new minimap-menu checkbox, "Auto-open window on rolls", controls whether a qualifying roll pops the window open. It is on by default and saved between sessions.
+
+### Changed
+- **`/kr` is the new slash command** — `/kr` and `/keeprollin` are now the primary commands; the old `/rm` and `/rollmatcher` keep working as aliases, so nothing breaks.
+- **The whole history is now kept** — rounds are no longer discarded after the tenth; every round is stored and persisted. The main window still shows only the newest five; the full list lives in the new history window.
+
+### Removed
+- **Minimap-menu auto-roll entry** — arming auto-roll now happens only through the button in the window during a game; the menu holds reset, history, and the auto-open toggle instead.
+
 ## [1.4] - 2026-08-31
 
 ### Changed

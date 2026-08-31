@@ -15,6 +15,7 @@ globals = {
     "KeepRollinDB",         -- SavedVariables table
     "SlashCmdList",
     "SLASH_KEEPROLLIN1", "SLASH_KEEPROLLIN2",
+    "SLASH_KEEPROLLIN3", "SLASH_KEEPROLLIN4",
 }
 
 -- WoW API surface used by the addon (read-only). Anything NOT listed here that
