@@ -37,6 +37,8 @@ local history = {}
 local MAX_HISTORY     = 10
 local HISTORY_DISPLAY = 5
 
+-- Auto-roll is armed for one game only: cleared whenever the sequence
+-- ends (win, loss, abort, reset) and never written to KeepRollinDB.
 local autoRoll = false
 
 -- ─────────────────────────────────────────────
@@ -92,6 +94,7 @@ end
 
 local function ResetSequence()
     seq = nil
+    autoRoll = false
 end
 
 local function SaveAllToDB()
@@ -100,7 +103,6 @@ local function SaveAllToDB()
     KeepRollinDB.overallWins    = overallWins
     KeepRollinDB.overallLosses  = overallLosses
     KeepRollinDB.history        = history
-    KeepRollinDB.autoRoll       = autoRoll
     KeepRollinDB.lastRollAmount = ui.GetInputValue()
     KeepRollinDB.windowOpen     = ui:IsShown()
     local point, _, relPoint, x, y = ui:GetPoint(1)
@@ -502,59 +504,33 @@ local function CreateUI()
     sep4:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -1, 32)
     sep4:SetColorTexture(0.30, 0.25, 0.44, 0.7)
 
-    -- ── Bottom row 2: auto-roll checkbox ─────────────────────────────────
-    local autoRollCheck = CreateFrame("Button", nil, win, "BackdropTemplate")
-    autoRollCheck:SetSize(14, 14)
-    autoRollCheck:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 10, 9)
-    ApplyFlatBackdrop(autoRollCheck,
-        { 0.08, 0.08, 0.13, 0.95 },
-        { 0.28, 0.23, 0.42, 1 })
-
-    local chkMark = autoRollCheck:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    chkMark:SetAllPoints()
-    chkMark:SetJustifyH("CENTER")
-    chkMark:SetJustifyV("MIDDLE")
-
-    local chkChecked = false
-    function autoRollCheck:GetChecked() return chkChecked end
-    function autoRollCheck:SetChecked(v)
-        chkChecked = v
-        if v then
-            chkMark:SetText("|cff33FF66v|r")
-            autoRollCheck:SetBackdropBorderColor(0.28, 0.65, 0.35, 1)
-        else
-            chkMark:SetText("")
-            autoRollCheck:SetBackdropBorderColor(0.28, 0.23, 0.42, 1)
+    -- ── Bottom row 2: one-game auto-roll button ──────────────────────────
+    local autoBtn = MakeFlatButton(win, 262, 20, L.AUTO_ROLL_BTN,
+        { 0.72, 0.68, 0.88 },
+        BTN_NORMAL_BG, BTN_NORMAL_BD, BTN_HOVER_BG, BTN_HOVER_BD)
+    autoBtn:SetPoint("BOTTOM", win, "BOTTOM", 0, 6)
+    autoBtn:SetScript("OnClick", function()
+        autoRoll = not autoRoll
+        -- Armed mid-game while it's already our turn: take over right away
+        if autoRoll and seq and not seq.lastRolledByMe then
+            RandomRoll(1, seq.currentMax)
         end
-    end
-    autoRollCheck:SetScript("OnClick", function(self)
-        self:SetChecked(not chkChecked)
-        autoRoll = chkChecked
-        if KeepRollinDB then KeepRollinDB.autoRoll = autoRoll end
+        UpdateUI()
     end)
-    autoRollCheck:SetScript("OnEnter", function(self)
-        self:SetBackdropColor(0.14, 0.14, 0.22, 0.95)
+    -- State-aware hover: green while armed, purple while idle
+    autoBtn:SetScript("OnEnter", function(self)
+        local bg = autoRoll and BTN_GREEN_HBG or BTN_HOVER_BG
+        local bd = autoRoll and BTN_GREEN_HBD or BTN_HOVER_BD
+        self:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
+        self:SetBackdropBorderColor(bd[1], bd[2], bd[3], bd[4])
     end)
-    autoRollCheck:SetScript("OnLeave", function(self)
-        self:SetBackdropColor(0.08, 0.08, 0.13, 0.95)
+    autoBtn:SetScript("OnLeave", function(self)
+        local bg = autoRoll and BTN_GREEN_BG or BTN_NORMAL_BG
+        local bd = autoRoll and BTN_GREEN_BD or BTN_NORMAL_BD
+        self:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
+        self:SetBackdropBorderColor(bd[1], bd[2], bd[3], bd[4])
     end)
-
-    local chkLabel = CreateFrame("Button", nil, win)
-    local chkLabelText = chkLabel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    chkLabelText:SetPoint("LEFT", chkLabel, "LEFT", 0, 0)
-    chkLabelText:SetTextColor(0.72, 0.68, 0.88)
-    chkLabelText:SetText(L.AUTO_ROLL)
-    chkLabel:SetSize(chkLabelText:GetStringWidth(), 14)
-    chkLabel:SetPoint("LEFT", autoRollCheck, "RIGHT", 5, 0)
-    chkLabel:SetScript("OnClick", function()
-        autoRollCheck:SetChecked(not chkChecked)
-        autoRoll = chkChecked
-        if KeepRollinDB then KeepRollinDB.autoRoll = autoRoll end
-    end)
-    chkLabel:SetScript("OnEnter", function() chkLabelText:SetTextColor(1, 0.95, 1) end)
-    chkLabel:SetScript("OnLeave", function() chkLabelText:SetTextColor(0.72, 0.68, 0.88) end)
-
-    win.autoRollCheck = autoRollCheck
+    win.autoBtn = autoBtn
 
     win:SetScript("OnShow", function() if UpdateUI then UpdateUI() end end)
     win:Hide()
@@ -610,6 +586,17 @@ UpdateUI = function()
         ui.input:Show()
         ui.startBtn:Show()
     end
+    -- One-game auto-roll button
+    if autoRoll then
+        ApplyFlatBackdrop(ui.autoBtn, BTN_GREEN_BG, BTN_GREEN_BD)
+        ui.autoBtn.label:SetTextColor(0.55, 1, 0.60)
+        ui.autoBtn.label:SetText(L.AUTO_ROLL_ON)
+    else
+        ApplyFlatBackdrop(ui.autoBtn, BTN_NORMAL_BG, BTN_NORMAL_BD)
+        ui.autoBtn.label:SetTextColor(0.72, 0.68, 0.88)
+        ui.autoBtn.label:SetText(L.AUTO_ROLL_BTN)
+    end
+
     -- History table rows
     if #history == 0 then
         ui.histEmpty:Show()
@@ -793,8 +780,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
         overallWins   = KeepRollinDB.overallWins   or 0
         overallLosses = KeepRollinDB.overallLosses or 0
         history       = KeepRollinDB.history       or {}
-        autoRoll      = KeepRollinDB.autoRoll      or false
-        ui.autoRollCheck:SetChecked(autoRoll)
+        KeepRollinDB.autoRoll = nil  -- legacy persisted flag; auto-roll is per-game now
         if KeepRollinDB.lastRollAmount then
             local raw = tostring(KeepRollinDB.lastRollAmount)
             local formatted = raw:reverse():gsub("(%d%d%d)", "%1" .. THOUSANDS_SEP):reverse()
@@ -924,8 +910,10 @@ local function CreateMinimapButton()
         info.isNotRadio = true
         info.func      = function(_, _, _, checked)
             autoRoll = not checked
-            if KeepRollinDB then KeepRollinDB.autoRoll = autoRoll end
-            ui.autoRollCheck:SetChecked(autoRoll)
+            if autoRoll and seq and not seq.lastRolledByMe then
+                RandomRoll(1, seq.currentMax)
+            end
+            UpdateUI()
         end
         UIDropDownMenu_AddButton(info)
     end

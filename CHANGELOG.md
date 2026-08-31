@@ -2,6 +2,16 @@
 
 All notable changes to Keep Rollin are documented here.
 
+## [1.4] - 2026-08-31
+
+### Changed
+- **Auto-roll is now armed per game instead of being a permanent setting** — the checkbox is replaced by a full-width button below the roll controls. Click it to auto-roll for the current game (or the next one, if none is running); it disarms itself as soon as the game ends — win, loss, or abort — and is never saved between sessions. While armed, the button turns green and reads "Auto-rolling – click to stop"; clicking again disarms it mid-game.
+- **Arming auto-roll when it's already your turn rolls immediately** — no more waiting for the opponent's next roll to kick in.
+- **Minimap menu matches** — the right-click "Auto-roll" entry toggles the same one-game arm and is relabeled "Auto-roll this game".
+
+### Removed
+- **Persisted auto-roll setting** — the old always-on `autoRoll` flag is no longer read or written; a leftover value from earlier versions is cleaned out of SavedVariables on first login.
+
 ## [1.3] - 2026-08-01
 
 **Preparation for patch 12.1 — no new features.** This release exists so Keep Rollin is ready when 12.1 lands; on the live client nothing about how the addon works has changed.
